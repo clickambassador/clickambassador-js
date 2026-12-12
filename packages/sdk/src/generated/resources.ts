@@ -302,7 +302,7 @@ export interface Resources {
        *
        * Replaces the campaign's money terms for one participant. Clipping: any of cpmCents, tiers, maxPayoutPerPublicationCents, maxPayoutPerCreatorCents, publicationBonusCents. Ambassador: `model`, a full commission model. Send `terms: null` to return the creator to the campaign's terms. Applies to what is earned from now on, charged to the campaign budget at the new rate.
        *
-       * `PUT /api/v1/participations/{id}/terms` · business token, scope participations:write
+       * `PUT /api/v1/participations/{id}/terms` · business token, scope participations:write + money:write · moves money
        */
       set: Method<"participations.terms.set">;
     };
@@ -363,9 +363,9 @@ export interface Resources {
     /**
      * Approve, reject, flag or send back a publication
      *
-     * Decides on a submitted clip. `approve` verifies it, so its views earn from the campaign budget; `reject` ends it; `request_changes` sends it back to the creator; `flag` raises it for a fraud check. Every decision except `approve` needs a note the creator can read.
+     * Decides on a submitted clip. `approve` verifies it, so its views earn from the campaign budget; `reject` ends it; `request_changes` sends it back to the creator; `flag` raises it for a fraud check. Every decision except `approve` needs a note the creator can read. What an approval credits at once counts against the token's daily cap; passing it undoes the call.
      *
-     * `POST /api/v1/publications/{id}/review` · business token, scope publications:write
+     * `POST /api/v1/publications/{id}/review` · business token, scope publications:write + money:write · moves money
      */
     review: Method<"publications.review">;
     /**
@@ -380,9 +380,9 @@ export interface Resources {
       /**
        * Record a publication's view count by hand
        *
-       * For a clip whose platform cannot be synced: stores the view count a reviewer read off the post as a manual snapshot and settles the clip, so views above what was already paid earn from the campaign budget at the campaign's rate. Returns what was credited now and the clip's total.
+       * For a clip whose platform cannot be synced: stores the view count a reviewer read off the post as a manual snapshot and settles the clip, so views above what was already paid earn from the campaign budget at the campaign's rate. Returns what was credited now and the clip's total. What is credited counts against the token's daily cap; passing it undoes the call.
        *
-       * `POST /api/v1/publications/{id}/metrics` · business token, scope publications:write
+       * `POST /api/v1/publications/{id}/metrics` · business token, scope publications:write + money:write · moves money
        */
       record: Method<"publications.metrics.record">;
     };
@@ -399,9 +399,9 @@ export interface Resources {
     /**
      * Report a customer event for attribution
      *
-     * Report a customer event (lead, signup, purchase, renewal, refund). Name the creator once per customer with creatorCode or clickId; later events need only externalCustomerId. The bearer is an organization token or key, or the campaign's conversion secret (cas_...), which is how a program on another platform reports. The answer is { data: { attributed } }; false means no creator referred the customer. An attributed event creates the creator's commission, charged to the campaign; repeating an eventId changes nothing.
+     * Report a customer event (lead, signup, purchase, renewal, refund). Name the creator once per customer with creatorCode or clickId; later events need only externalCustomerId. The bearer is an organization token or key, or the campaign's conversion secret (cas_...), which is how a program on another platform reports. The answer is { data: { attributed } }; false means no creator referred the customer. An attributed event creates the creator's commission, charged to the campaign; repeating an eventId changes nothing. With a token or key the commission counts against its daily cap, and passing it undoes the call.
      *
-     * `POST /api/v1/conversions` · business token, scope conversions:write
+     * `POST /api/v1/conversions` · business token, scope conversions:write + money:write · moves money
      */
     report: Method<"conversions.report">;
     events: {
@@ -655,7 +655,7 @@ export interface Resources {
     /**
      * Add an automation rule to a campaign
      *
-     * Adds a rule that runs from now on. `auto_approve` accepts applicants as they apply, with the creating member's permissions. `view_milestone` pays `bonusCents` from the campaign budget each time a verified publication reaches `views`, once per publication: that is a standing commitment of money. The other triggers only notify. View-based triggers are for clipping campaigns.
+     * Adds a rule that runs from now on. `auto_approve` accepts applicants as they apply, with the creating member's permissions. `view_milestone` pays `bonusCents` from the campaign budget each time a verified publication reaches `views`, once per publication: that is a standing commitment of money, so creating or changing such a rule needs the scope `money:write` and `bonusCents` within the token's daily cap. The other triggers only notify. View-based triggers are for clipping campaigns.
      *
      * `POST /api/v1/rules` · business token, scope campaigns:write
      */
@@ -1717,7 +1717,7 @@ export interface Resources {
      *
      * Creates or replaces the payout method: where the creator's money goes from now on, so use it only on the creator's explicit instruction. `details` carries what the method needs (see payout_methods.list); Stripe methods take none and need the account from payout_account.onboarding.start. Currency, minimum and schedule keep their value when left out. A method the platform cannot pay right now is refused.
      *
-     * `PUT /api/v1/creator/payout-profile` · creator token, scope payouts:write
+     * `PUT /api/v1/creator/payout-profile` · creator token, scope payouts:write + money:write · moves money
      */
     update: Method<"payout_profile.update">;
   };
