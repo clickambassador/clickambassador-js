@@ -52,11 +52,12 @@ jobs:
           NODE_AUTH_TOKEN: ${{ secrets.NPM_TOKEN }}
         run: |
           # In dependency order. The tarballs published are the ones attested and attached above.
+          # The leading ./ matters: npm reads a bare "artifacts/x.tgz" as a GitHub repository.
           for p in sdk mcp cli; do
             if npm view "@clickambassador/$p@${TAG#v}" version > /dev/null 2>&1; then
               echo "::notice::@clickambassador/$p@${TAG#v} is already on npm"
             else
-              npm publish "artifacts/clickambassador-$p-${TAG#v}.tgz" --provenance --access public
+              npm publish "./artifacts/clickambassador-$p-${TAG#v}.tgz" --provenance --access public
             fi
           done
       - name: No npm credentials
