@@ -1,0 +1,47 @@
+name: Sync spec
+
+on:
+  schedule:
+    - cron: "17 5 * * *"
+  workflow_dispatch:
+
+permissions:
+  contents: write
+  pull-requests: write
+  actions: write
+
+jobs:
+  sync:
+    runs-on: ubuntu-latest
+    env:
+      GH_TOKEN: ${{ github.token }}
+      BRANCH: sync-spec
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 22
+      - run: npm install -g pnpm@11.2.2
+      - run: pnpm install --frozen-lockfile
+      - name: Fetch the live OpenAPI document and regenerate
+        run: pnpm sync-spec
+      - name: Open or update the pull request when something changed
+        run: |
+          if [ -z "$(git status --porcelain)" ]; then
+            echo "::notice::The vendored spec matches the live API"
+            exit 0
+          fi
+          git config user.name "Click Ambassador"
+          git config user.email "368156622+clickambassadorethan@users.noreply.github.com"
+          git checkout -B "$BRANCH"
+          git add openapi packages/sdk/src/generated
+          git commit -m "Sync with the live OpenAPI document"
+          git push --force origin "$BRANCH"
+          if [ -z "$(gh pr list --head "$BRANCH" --state open --json number --jq '.[0].number')" ]; then
+            gh pr create --head "$BRANCH" --base main \
+              --title "Sync with the live OpenAPI document" \
+              --body "The live API document at https://clickambassador.com/api/v1/openapi.json changed. This regenerates \`openapi/openapi.json\` and \`packages/sdk/src/generated\`. Review the diff, add a CHANGELOG entry and release." \
+              || { echo "::error::Could not open the pull request. Allow it under Settings, Actions, General: 'Allow GitHub Actions to create and approve pull requests' (organization and repository). The branch $BRANCH is pushed: https://github.com/${{ github.repository }}/compare/$BRANCH?expand=1"; exit 1; }
+          fi
+          # A pull request opened with the built-in token starts no workflows, so CI is started by hand.
+          gh workflow run ci.yml --ref "$BRANCH"

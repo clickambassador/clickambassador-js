@@ -1,0 +1,21 @@
+{
+  "compilerOptions": {
+    "target": "ES2022",
+    "lib": ["ES2022", "DOM", "DOM.Iterable"],
+    "module": "ESNext",
+    "moduleResolution": "Bundler",
+    "strict": true,
+    "noUncheckedIndexedAccess": true,
+    "resolveJsonModule": true,
+    "esModuleInterop": true,
+    "skipLibCheck": true,
+    "noEmit": true,
+    "types": ["node"],
+    "paths": {
+      "@clickambassador/sdk": ["./packages/sdk/src/index.ts"],
+      "@clickambassador/sdk/spec": ["./packages/sdk/src/spec.ts"],
+      "@clickambassador/sdk/profiles": ["./packages/sdk/src/profiles.ts"],
+      "@clickambassador/mcp": ["./packages/mcp/src/index.ts"]
+    }
+  }
+}

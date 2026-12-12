@@ -1,0 +1,81 @@
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  check:
+    name: Lint, generated code, build, types
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 22
+      - run: npm install -g pnpm@11.2.2
+      - run: pnpm install --frozen-lockfile
+      - run: pnpm lint
+      - name: Generated code is up to date with the vendored spec
+        run: |
+          pnpm generate
+          git diff --exit-code -- packages/sdk/src/generated || { echo "::error::Run pnpm generate and commit the result"; exit 1; }
+      - run: pnpm build
+      - run: pnpm typecheck
+      - name: Packages pack with their files
+        run: |
+          for p in sdk mcp cli; do (cd packages/$p && pnpm pack --pack-destination ../../artifacts); done
+          ls -l artifacts
+
+  test:
+    name: Test on Node ${{ matrix.node }}
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        node: [20, 22, 24]
+    steps:
+      - uses: actions/checkout@v7
+      # pnpm and the build tools need Node 22; the packages themselves run on 20, which is what the next steps prove.
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 22
+      - run: npm install -g pnpm@11.2.2
+      - run: pnpm install --frozen-lockfile
+      - run: pnpm build
+      - uses: actions/setup-node@v7
+        with:
+          node-version: ${{ matrix.node }}
+      - run: node --version
+      - name: Unit tests
+        run: node node_modules/vitest/vitest.mjs run
+      - name: The built packages load and run
+        run: |
+          cd packages/cli
+          node -e 'const s = require("@clickambassador/sdk"); if (Object.keys(s.OPERATIONS).length < 200) process.exit(1)'
+          node --input-type=module -e 'import { ClickAmbassador } from "@clickambassador/sdk"; import { createServer } from "@clickambassador/mcp"; new ClickAmbassador({ apiKey: "x" }); createServer({ apiKey: "x", live: false });'
+          node dist/bin.js --version
+          node dist/bin.js ops --money --json > /dev/null
+          node ../mcp/dist/bin.js --version
+
+  live:
+    name: Live smoke test (no credentials, read only)
+    runs-on: ubuntu-latest
+    continue-on-error: true # an outage of the API must not block a merge
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 22
+      - run: npm install -g pnpm@11.2.2
+      - run: pnpm install --frozen-lockfile
+      - run: pnpm test:live

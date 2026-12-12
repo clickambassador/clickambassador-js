@@ -1,0 +1,19 @@
+{
+  "$schema": "https://biomejs.dev/schemas/2.6.10/schema.json",
+  "files": { "includes": ["**", "!**/dist", "!**/generated", "!openapi", "!pnpm-lock.yaml"] },
+  "formatter": { "indentStyle": "space", "lineWidth": 140 },
+  "linter": {
+    "rules": {
+      "complexity": { "noCommaOperator": "off" },
+      "correctness": { "noVoidTypeReturn": "off" },
+      "suspicious": {
+        "noExplicitAny": "off",
+        "noThenProperty": "off",
+        "noAssignInExpressions": "off",
+        "noUnsafeDeclarationMerging": "off",
+        "noNonNullAssertedOptionalChain": "off"
+      },
+      "style": { "noNonNullAssertion": "off" }
+    }
+  }
+}

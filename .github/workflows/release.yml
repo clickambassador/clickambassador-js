@@ -1,0 +1,64 @@
+name: Release
+
+on:
+  push:
+    tags: ["v*"]
+
+permissions:
+  contents: write
+  id-token: write
+  attestations: write
+
+jobs:
+  release:
+    runs-on: ubuntu-latest
+    env:
+      GH_TOKEN: ${{ github.token }}
+      NPM_TOKEN: ${{ secrets.NPM_TOKEN }}
+      TAG: ${{ github.ref_name }}
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 24
+          registry-url: https://registry.npmjs.org
+      - run: npm install -g pnpm@11.2.2
+      - run: pnpm install --frozen-lockfile
+      - name: The tag matches the package versions
+        run: |
+          for p in sdk mcp cli; do
+            v=$(node -p "require('./packages/$p/package.json').version")
+            [ "v$v" = "$TAG" ] || { echo "::error::packages/$p is $v but the tag is $TAG"; exit 1; }
+          done
+      - run: pnpm build
+      - run: pnpm test
+      - name: Pack
+        run: |
+          for p in sdk mcp cli; do (cd packages/$p && pnpm pack --pack-destination ../../artifacts); done
+          (cd artifacts && sha256sum *.tgz > SHA256SUMS && cat SHA256SUMS)
+      - name: Attest build provenance
+        uses: actions/attest-build-provenance@v4
+        with:
+          subject-path: artifacts/*.tgz
+      - name: GitHub Release with notes from the changelog
+        run: |
+          awk -v v="${TAG#v}" '/^## /{on = index($0, "## " v " ") == 1 || $0 == "## " v} on && !/^## /{print}' CHANGELOG.md > notes.md
+          [ -s notes.md ] || echo "Release $TAG" > notes.md
+          gh release view "$TAG" > /dev/null 2>&1 || gh release create "$TAG" --title "$TAG" --notes-file notes.md --verify-tag
+          gh release upload "$TAG" artifacts/*.tgz artifacts/SHA256SUMS --clobber
+      - name: Publish to npm with provenance
+        if: ${{ env.NPM_TOKEN != '' || vars.NPM_TRUSTED_PUBLISHING == 'true' }}
+        env:
+          NODE_AUTH_TOKEN: ${{ secrets.NPM_TOKEN }}
+        run: |
+          # In dependency order. The tarballs published are the ones attested and attached above.
+          for p in sdk mcp cli; do
+            if npm view "@clickambassador/$p@${TAG#v}" version > /dev/null 2>&1; then
+              echo "::notice::@clickambassador/$p@${TAG#v} is already on npm"
+            else
+              npm publish "artifacts/clickambassador-$p-${TAG#v}.tgz" --provenance --access public
+            fi
+          done
+      - name: No npm credentials
+        if: ${{ env.NPM_TOKEN == '' && vars.NPM_TRUSTED_PUBLISHING != 'true' }}
+        run: echo "::notice::Not published to npm - neither the NPM_TOKEN secret nor trusted publishing (repository variable NPM_TRUSTED_PUBLISHING=true) is set up. The tarballs are attached to the GitHub Release."

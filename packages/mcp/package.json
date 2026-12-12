@@ -1,0 +1,64 @@
+{
+  "name": "@clickambassador/mcp",
+  "version": "0.1.0",
+  "description": "Click Ambassador MCP server over stdio: one tool per API operation, for businesses and creators",
+  "license": "MIT",
+  "author": "Click Ambassador (https://clickambassador.com)",
+  "homepage": "https://clickambassador.com/developers",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/clickambassador/clickambassador-js.git",
+    "directory": "packages/mcp"
+  },
+  "bugs": {
+    "url": "https://github.com/clickambassador/clickambassador-js/issues"
+  },
+  "keywords": [
+    "clickambassador",
+    "mcp",
+    "model-context-protocol",
+    "agents",
+    "creators"
+  ],
+  "type": "module",
+  "engines": {
+    "node": ">=20"
+  },
+  "sideEffects": false,
+  "files": [
+    "dist",
+    "README.md",
+    "LICENSE"
+  ],
+  "main": "./dist/index.cjs",
+  "module": "./dist/index.js",
+  "types": "./dist/index.d.ts",
+  "exports": {
+    ".": {
+      "import": {
+        "types": "./dist/index.d.ts",
+        "default": "./dist/index.js"
+      },
+      "require": {
+        "types": "./dist/index.d.cts",
+        "default": "./dist/index.cjs"
+      }
+    },
+    "./package.json": "./package.json"
+  },
+  "bin": {
+    "clickambassador-mcp": "./dist/bin.js"
+  },
+  "scripts": {
+    "build": "tsup",
+    "typecheck": "tsc -p ."
+  },
+  "dependencies": {
+    "@clickambassador/sdk": "workspace:^",
+    "@modelcontextprotocol/sdk": "^1.32.2"
+  },
+  "publishConfig": {
+    "access": "public",
+    "provenance": true
+  }
+}

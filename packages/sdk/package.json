@@ -1,0 +1,80 @@
+{
+  "name": "@clickambassador/sdk",
+  "version": "0.1.0",
+  "description": "Official Click Ambassador SDK for JavaScript and TypeScript: every API operation, typed, for Node, browsers, Deno, Bun and edge runtimes",
+  "license": "MIT",
+  "author": "Click Ambassador (https://clickambassador.com)",
+  "homepage": "https://clickambassador.com/developers",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/clickambassador/clickambassador-js.git",
+    "directory": "packages/sdk"
+  },
+  "bugs": {
+    "url": "https://github.com/clickambassador/clickambassador-js/issues"
+  },
+  "keywords": [
+    "clickambassador",
+    "sdk",
+    "api",
+    "typescript",
+    "creators",
+    "influencer-marketing",
+    "affiliate"
+  ],
+  "type": "module",
+  "engines": {
+    "node": ">=20"
+  },
+  "sideEffects": false,
+  "files": [
+    "dist",
+    "README.md",
+    "LICENSE"
+  ],
+  "main": "./dist/index.cjs",
+  "module": "./dist/index.js",
+  "types": "./dist/index.d.ts",
+  "exports": {
+    ".": {
+      "import": {
+        "types": "./dist/index.d.ts",
+        "default": "./dist/index.js"
+      },
+      "require": {
+        "types": "./dist/index.d.cts",
+        "default": "./dist/index.cjs"
+      }
+    },
+    "./spec": {
+      "import": {
+        "types": "./dist/spec.d.ts",
+        "default": "./dist/spec.js"
+      },
+      "require": {
+        "types": "./dist/spec.d.cts",
+        "default": "./dist/spec.cjs"
+      }
+    },
+    "./profiles": {
+      "import": {
+        "types": "./dist/profiles.d.ts",
+        "default": "./dist/profiles.js"
+      },
+      "require": {
+        "types": "./dist/profiles.d.cts",
+        "default": "./dist/profiles.cjs"
+      }
+    },
+    "./package.json": "./package.json"
+  },
+  "scripts": {
+    "build": "tsup",
+    "typecheck": "tsc -p ."
+  },
+  "dependencies": {},
+  "publishConfig": {
+    "access": "public",
+    "provenance": true
+  }
+}
