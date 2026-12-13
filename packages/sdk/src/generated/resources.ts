@@ -347,7 +347,7 @@ export interface Resources {
     /**
      * Invite creators, an email address, or create an open link
      *
-     * Invites up to 500 creators by id (each is notified), one email address (an email is sent), or makes an open link anyone can accept. Creators already invited or participating are skipped and listed in skippedCreatorIds. Free; nothing is owed until an invited creator earns.
+     * Also in bulk: a list of email addresses, one of the organization's creator lists, or the creators of another of its campaigns (`target.kind` emails, list, campaign). With `followUpDays` an unanswered invitation is sent again by itself. Invites up to 500 creators by id (each is notified), one email address (an email is sent), or makes an open link anyone can accept. Creators already invited or participating are skipped and listed in skippedCreatorIds. Free; nothing is owed until an invited creator earns.
      *
      * `POST /api/v1/invitations` · business token, scope invitations:write
      */
@@ -410,12 +410,20 @@ export interface Resources {
      * `POST /api/v1/drafts/{id}/reject` · business token, scope publications:write
      */
     reject: Method<"drafts.reject">;
+    /**
+     * Give several drafts the same answer
+     *
+     * Approves, sends back or rejects up to 100 pending drafts of the organization in one call, with one note for all (required unless approving). Each draft is answered by itself: `results` says which went through and why another did not (already answered, the revision limit); an id that is not one of the organization's drafts fails the whole call with 404. Approving pays a campaign's sample fee where one is set.
+     *
+     * `POST /api/v1/drafts/bulk-review` · business token, scope publications:write
+     */
+    bulkReview: Method<"drafts.bulk_review">;
   };
   publications: {
     /**
-     * List the publications submitted to a clipping campaign
+     * List the clips creators posted: one campaign's, or the organization's whole library
      *
-     * Every clip creators submitted to one clipping campaign, with its views, what it has earned and who posted it. Filter by status: `submitted` and `pending_verification` are waiting for review. Reads only.
+     * With `campaignId`: every clip submitted to that clipping campaign, oldest first, with its views, what it has earned and who posted it. Without it: the organization's clip library across all campaigns, newest first, or most viewed first with `sort=views`. Filter by status (`submitted` and `pending_verification` are waiting for review), platform and `minViews`. Reads only.
      *
      * `GET /api/v1/publications` · business token, scope publications:read
      */
@@ -451,7 +459,7 @@ export interface Resources {
     /**
      * Referral results of an ambassador campaign, per ambassador
      *
-     * Clicks, conversions, revenue and commission for one ambassador campaign: campaign totals plus one row per ambassador with their referral link and code. A null count means the program's platform does not report it. Reads only.
+     * Clicks, conversions, revenue and commission for one ambassador campaign: campaign totals (with what a sign-up and a paying customer cost in commission) plus one row per ambassador with their referral link and code. A null count means the program's platform does not report it. Reads only.
      *
      * `GET /api/v1/conversions` · business token, scope conversions:read
      */
@@ -494,6 +502,16 @@ export interface Resources {
      * `GET /api/v1/payouts` · business token, scope finance:read
      */
     list: PagedMethod<"payouts.list">;
+  };
+  invoices: {
+    /**
+     * The organization's invoices and its credit
+     *
+     * For campaigns on invoiced funding (`config.funding.mode` postpaid): `credit` is the limit Click Ambassador gave the organization, what its invoiced campaigns use of it and what is free for a new budget; `overdue` true blocks publishing and budget raises. `invoices` are the monthly bills, newest first, each with its spend per campaign (`lines`), due date and, when it can be paid online, `payUrl`. An invoice past its due date pauses the running invoiced campaigns. Reads only.
+     *
+     * `GET /api/v1/invoices` · business token, scope finance:read
+     */
+    list: Method<"invoices.list">;
   };
   disputes: {
     /**
@@ -755,6 +773,14 @@ export interface Resources {
      */
     create: Method<"webhooks.create">;
     /**
+     * Change, pause or resume a webhook address
+     *
+     * Another https address, other event types (an empty list means all), or `enabled`: false pauses the address, true resumes it and starts its failure count again. An address is paused by itself after 25 failed attempts in a row (`disabledAt`, `disabledReason`); events that happened while it was paused are not sent later.
+     *
+     * `PATCH /api/v1/webhooks/{id}` · business token, scope organization:write
+     */
+    update: Method<"webhooks.update">;
+    /**
      * Stop sending events to an address
      *
      * Removes the address; events already queued for it are dropped. 404 when it is not the organization's.
@@ -762,6 +788,88 @@ export interface Resources {
      * `DELETE /api/v1/webhooks/{id}` · business token, scope organization:write · destructive
      */
     delete: Method<"webhooks.delete">;
+    /**
+     * Replace a webhook address's signing secret
+     *
+     * The answer carries the new secret, once. The old one stops verifying immediately, so update the receiver straight away.
+     *
+     * `POST /api/v1/webhooks/{id}/rotate-secret` · business token, scope organization:write
+     */
+    rotateSecret: Method<"webhooks.rotate_secret">;
+    /**
+     * Send a test event to a webhook address
+     *
+     * Posts `{id, type: "webhook.test", data}` to the address now, signed like every delivery, and answers with what came back: `ok` (a 2xx status), `status`, or `error` when the address did not answer. Works on a paused address too; it is not counted as a delivery or a failure.
+     *
+     * `POST /api/v1/webhooks/{id}/test` · business token, scope organization:write
+     */
+    test: Method<"webhooks.test">;
+    deliveries: {
+      /**
+       * What was sent to a webhook address and what came back
+       *
+       * The last deliveries to the address, newest first: the event, how many attempts it took, the last HTTP status or error, and when it was delivered (null: not yet, it is being retried or was given up). Kept 30 days. Reads only.
+       *
+       * `GET /api/v1/webhooks/{id}/deliveries` · business token, scope organization:read
+       */
+      list: Method<"webhooks.deliveries.list">;
+    };
+  };
+  sandbox: {
+    creators: {
+      /**
+       * The sandbox organization's test creators
+       *
+       * Test creators with their account on each platform. Empty outside a sandbox organization. Reads only.
+       *
+       * `GET /api/v1/sandbox/creators` · business token, scope campaigns:read
+       */
+      list: Method<"sandbox.creators.list">;
+      /**
+       * Make a test creator
+       *
+       * Sandbox organizations only (organizations.create with `sandbox: true`); 403 elsewhere. A creator that exists only in this sandbox: no login, hidden from every directory and search, never paid. It has a verified account on each platform asked for (all five when `accounts` is absent), so eligibility rules about platforms, followers and country can be tried from both sides. 50 at most.
+       *
+       * `POST /api/v1/sandbox/creators` · business token, scope campaigns:write
+       */
+      create: Method<"sandbox.creators.create">;
+    };
+    /**
+     * A test creator joins a campaign
+     *
+     * Sandbox organizations only (organizations.create with `sandbox: true`); 403 elsewhere. What creator.campaigns.join does for a real creator: joins an open campaign, applies to one that takes applications (answer it with participations.approve), or accepts the invitation you sent it (invitations.create with its id) on an invite-only one. Eligibility is enforced. In an ambassador campaign the participation carries the creator's `referralCode` and `referralUrl`: report customers for it with conversions.report.
+     *
+     * `POST /api/v1/sandbox/join` · business token, scope campaigns:write
+     */
+    join: Method<"sandbox.join">;
+    drafts: {
+      /**
+       * A test creator sends a draft for approval
+       *
+       * Sandbox organizations only (organizations.create with `sandbox: true`); 403 elsewhere. What creator.drafts.submit does for a real creator, in a campaign whose `approval.content` is first_post or every_post. The draft is checked against the brief and waits in drafts.list for drafts.approve, drafts.request_changes or drafts.reject.
+       *
+       * `POST /api/v1/sandbox/drafts` · business token, scope campaigns:write
+       */
+      submit: Method<"sandbox.drafts.submit">;
+    };
+    publications: {
+      /**
+       * A test creator posts a clip with a number of views
+       *
+       * Sandbox organizations only (organizations.create with `sandbox: true`); 403 elsewhere. What creator.publications.submit does for a real creator, with a made-up address on the platform, followed by a view count as the platform would report it: the clip is verified and its earnings are computed from the campaign's terms (rates, thresholds, caps, limits, budget), in test money. Where the campaign asks for an approved draft, pass its `draftId`. Change the views later with sandbox.publications.set_views.
+       *
+       * `POST /api/v1/sandbox/publications` · business token, scope campaigns:write
+       */
+      submit: Method<"sandbox.publications.submit">;
+      /**
+       * Set what the platform reports for a sandbox clip
+       *
+       * Sandbox organizations only (organizations.create with `sandbox: true`); 403 elsewhere. The clip's total views as of now, settled as a real metrics sync is: more views earn more, within the campaign's terms. `removed: true` takes the post down, which withdraws its earnings when the campaign's `keepUpDays` has not passed.
+       *
+       * `POST /api/v1/sandbox/publications/{id}/views` · business token, scope campaigns:write
+       */
+      setViews: Method<"sandbox.publications.set_views">;
+    };
   };
   assets: {
     /**

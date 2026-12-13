@@ -3,6 +3,29 @@
 All three packages are released together under one version. Format: [Keep a Changelog](https://keepachangelog.com);
 versions follow [semver](https://semver.org).
 
+## 0.1.4 - 2026-12-13
+
+Generated from the current API document (234 operations).
+
+### Added
+
+- Sandbox organizations (`organizations.create` with `sandbox: true`): test money and test creators.
+  `sandbox.creators.list`, `sandbox.creators.create`, `sandbox.join`, `sandbox.drafts.submit`,
+  `sandbox.publications.submit`, `sandbox.publications.set_views`.
+- Webhooks: `webhooks.update` (pause, resume, change events), `webhooks.rotate_secret`, `webhooks.test`,
+  `webhooks.deliveries.list`.
+- Funding: `config.funding.mode: "postpaid"` with `invoices.list`, `autoTopUp` for rolling campaigns,
+  `config.maxSpendPerWeekCents`.
+- Clipping terms: `config.cpmCentsByCountry`, `config.budgetShareByPlatform`, `config.keepUpDays`,
+  `config.referralCampaignId`; `brief.minSeconds`, `brief.maxSeconds`, `brief.aspectRatio`.
+- Approval: `approval.sampleFeeCents`, `drafts.bulk_review`, draft `durationSeconds`, `width`, `height` and
+  `postMatch`.
+- Invitations to many emails, a creator list or another campaign's creators, with `{name}` placeholders and
+  `followUpDays`.
+- `publications.list` without `campaignId` (the organization's clip library, with `platform`, `minViews`, `sort`);
+  `creators.search` by `audienceCountry`; self-reported `audience` on creator profiles; `costPerSignupCents` and
+  `costPerCustomerCents` in `conversions.list` totals.
+
 ## 0.1.3 - 2026-12-13
 
 Generated from the current API document (222 operations).
