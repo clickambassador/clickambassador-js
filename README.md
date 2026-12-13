@@ -29,7 +29,7 @@ Each release is also attached to its [GitHub Release](https://github.com/clickam
 as tarballs with a build-provenance attestation, installable without the registry:
 
 ```sh
-npm install https://github.com/clickambassador/clickambassador-js/releases/download/v0.1.1/clickambassador-sdk-0.1.1.tgz
+npm install https://github.com/clickambassador/clickambassador-js/releases/download/v0.1.2/clickambassador-sdk-0.1.2.tgz
 ```
 
 ## Quickstart for a business (60 seconds)
@@ -184,7 +184,7 @@ packs the three tarballs, attests their provenance, attaches them to a GitHub Re
 `--provenance`, in dependency order. Verify a tarball with:
 
 ```sh
-gh attestation verify clickambassador-sdk-0.1.1.tgz --repo clickambassador/clickambassador-js
+gh attestation verify clickambassador-sdk-0.1.2.tgz --repo clickambassador/clickambassador-js
 ```
 
 Publishing uses the organization secret `NPM_TOKEN`. When neither it nor trusted publishing is set up, the publish

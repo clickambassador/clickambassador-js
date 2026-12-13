@@ -84,6 +84,16 @@ describe("arguments become the request", () => {
     expect(fromEnv.mock.last().headers.get("x-organization-id")).toBe("org-2");
   });
 
+  it("help shows a JSON option's fields in full, and --data @- reads stdin", async () => {
+    const help = (await cli().ca("campaigns", "create", "--help")).out;
+    expect(help).not.toContain("…");
+    for (const field of ["maxPayoutPerCreatorCents", "milestones", "conversionEvent", "lengthGuidance", "minFollowers (integer or null)"])
+      expect(help).toContain(field);
+    const { ca, mock } = cli({ stdin: '{"name":"From stdin","type":"clipping"}' });
+    expect((await ca("campaigns", "create", "--data", "@-")).code).toBe(0);
+    expect(mock.last().body).toMatchObject({ name: "From stdin" });
+  });
+
   it("takes path parameters as words or flags, and dashes for underscores", async () => {
     const { ca, mock } = cli();
     await ca("campaigns", "get", "c1");

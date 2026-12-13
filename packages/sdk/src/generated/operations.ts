@@ -16,7 +16,7 @@ export const OPERATION_TABLE = [
   ["tokens.revoke","DELETE","/api/v1/tokens/{id}","mix"],
   ["operations.list","GET","/api/v1/operations","ip"],
   ["campaigns.list","GET","/api/v1/campaigns","io"],
-  ["campaigns.create","POST","/api/v1/campaigns","m"],
+  ["campaigns.create","POST","/api/v1/campaigns","md"],
   ["campaigns.get","GET","/api/v1/campaigns/{id}","i"],
   ["campaigns.update","PATCH","/api/v1/campaigns/{id}","mi"],
   ["campaigns.publish","POST","/api/v1/campaigns/{id}/publish","md"],
@@ -88,6 +88,7 @@ export const OPERATION_TABLE = [
   ["rules.delete","DELETE","/api/v1/rules/{id}","mix"],
   ["assets.list","GET","/api/v1/assets","io"],
   ["assets.create","POST","/api/v1/assets","m"],
+  ["assets.upload_url","POST","/api/v1/assets/upload-url","m"],
   ["assets.update","PATCH","/api/v1/assets/{id}","mi"],
   ["assets.delete","DELETE","/api/v1/assets/{id}","mix"],
   ["conversations.list","GET","/api/v1/conversations","i"],
@@ -219,5 +220,5 @@ export const OPERATION_TABLE = [
 ] as const;
 
 export type OperationId = (typeof OPERATION_TABLE)[number][0];
-export type DryRunOperationId = "campaigns.publish" | "campaigns.fund" | "orders.place" | "creator.campaigns.join" | "creator.invitations.accept" | "creator.publications.submit" | "creator.payouts.request";
+export type DryRunOperationId = "campaigns.create" | "campaigns.publish" | "campaigns.fund" | "orders.place" | "creator.campaigns.join" | "creator.invitations.accept" | "creator.publications.submit" | "creator.payouts.request";
 export type PaginatedOperationId = "campaigns.list" | "participations.list" | "invitations.list" | "publications.list" | "conversions.list" | "conversions.events.list" | "earnings.list" | "payouts.list" | "disputes.list" | "creators.search" | "assets.list" | "orders.list" | "marketplace.campaigns.search" | "creator.campaigns.list" | "creator.publications.list" | "creator.ledger.list" | "creator.payouts.list" | "creator.orders.list" | "creator.disputes.list" | "creator.conversations.list" | "creator.notifications.list" | "public.campaigns.list" | "public.companies.list" | "public.creators.list";

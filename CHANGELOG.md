@@ -3,6 +3,21 @@
 All three packages are released together under one version. Format: [Keep a Changelog](https://keepachangelog.com);
 versions follow [semver](https://semver.org).
 
+## 0.1.2 - 2026-12-13
+
+Generated from the current API document (209 operations).
+
+### Added
+
+- `config`, `brief` and `eligibility` of a campaign are typed in the SDK, and `ca campaigns create --help` lists their
+  fields with an example for each campaign type.
+- `assets.upload_url`, and `--dry-run` on `campaigns create`.
+- `--data @-` reads standard input, like `--data -`.
+
+### Changed
+
+- `--help` wraps long descriptions instead of cutting them off.
+
 ## 0.1.1 - 2026-12-12
 
 Generated from the current API document (208 operations).

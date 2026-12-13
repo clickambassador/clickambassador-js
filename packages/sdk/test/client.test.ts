@@ -149,8 +149,8 @@ describe("dry run and idempotency", () => {
 
   it("refuses a dry run of an operation that has none, without calling", async () => {
     const mock = mockApi();
-    // @ts-expect-error campaigns.create has no dryRun option
-    await expect(client(mock).campaigns.create({ name: "x", type: "clipping" }, { dryRun: true })).rejects.toBeInstanceOf(InvalidError);
+    // @ts-expect-error brands.create has no dryRun option
+    await expect(client(mock).brands.create({ name: "x" }, { dryRun: true })).rejects.toBeInstanceOf(InvalidError);
     expect(mock.calls).toHaveLength(0);
   });
 

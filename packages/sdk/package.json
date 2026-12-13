@@ -1,6 +1,6 @@
 {
   "name": "@clickambassador/sdk",
-  "version": "0.1.1",
+  "version": "0.1.2",
   "description": "Official Click Ambassador SDK for JavaScript and TypeScript: every API operation, typed, for Node, browsers, Deno, Bun and edge runtimes",
   "license": "MIT",
   "author": "Click Ambassador (https://clickambassador.com)",

@@ -123,7 +123,7 @@ export interface paths {
         put?: never;
         /**
          * Create a draft campaign
-         * @description Creates a draft clipping or ambassador campaign. Nothing is visible to creators and no money moves until the draft is funded and published with campaigns.publish. Fill the rest of the draft with campaigns.update.
+         * @description Creates a draft clipping or ambassador campaign. Nothing is visible to creators and no money moves until the draft is funded and published with campaigns.publish. Fill the rest of the draft with campaigns.update. A draft may be incomplete, but a value that could never publish (a rate of zero, an unknown commission model) is refused here. Use dry_run to check the input without creating anything.
          */
         post: operations["campaigns.create"];
         delete?: never;
@@ -210,7 +210,7 @@ export interface paths {
         get: operations["campaigns.program.get"];
         /**
          * Set where an ambassador campaign's referral program lives
-         * @description `managed`: Click Ambassador creates and runs the program. `referalli_connected`: a program the business already runs at Referalli; the credentials are tested with a live call first, stored encrypted and never returned. `external`: any other platform, described by its link template. A draft can take any source; after publication only the credentials of the same connected program can be replaced (send the same programId with new credentials). Free.
+         * @description `managed`: Click Ambassador creates and runs the program. `referalli_connected`: a program the business already runs at Referalli; the credentials are tested with a live call first, stored encrypted and never returned. `external`: any other platform, described by its link template. A draft can take any source; after publication only the credentials of the same connected program can be replaced (send the same programId with new credentials). A Referalli API key needs the scopes programs:read, partners:write, links:write, referrals:read and commissions:read, plus referrals:write and billing:write unless `reportsOwnConversions` is true; payouts:read and webhooks:write are optional (payout status, and updates pushed instead of polled). A refusal names every missing scope at once. Free.
          */
         put: operations["campaigns.program.connect"];
         post?: never;
@@ -1287,9 +1287,29 @@ export interface paths {
         put?: never;
         /**
          * Add an asset by its address
-         * @description Adds a file or a piece of copy to the library, or to one campaign when `campaignId` is given; creators with access see it at once. The asset is linked by URL. Free.
+         * @description Adds a file or a piece of copy to the library, or to one campaign when `campaignId` is given; creators with access see it at once. The asset is linked by URL; to store the file here first, see assets.upload_url. Free.
          */
         post: operations["assets.create"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/assets/upload-url": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Get an address to upload a file to
+         * @description To store a file (a raw video, an image, a logo) with Click Ambassador: call this, send the file with `PUT uploadUrl` and exactly the returned `headers` within the hour, then call assets.create with the returned `url`. Nothing is listed for creators until assets.create. Answers `unsupported` on a server without file storage. Free.
+         */
+        post: operations["assets.upload_url"];
         delete?: never;
         options?: never;
         head?: never;
@@ -4259,6 +4279,21 @@ export interface components {
             /** Format: date-time */
             createdAt: string;
         };
+        AssetUpload: {
+            /** @description PUT the file's bytes here */
+            uploadUrl: string;
+            /** @description Send these with the PUT */
+            headers: {
+                [key: string]: string;
+            };
+            /** @description Where the file is read once uploaded: the `url` for assets.create */
+            url: string;
+            /**
+             * Format: date-time
+             * @description The upload address stops working then
+             */
+            expiresAt: string;
+        };
         ConversationSummary: {
             /** Format: uuid */
             id: string;
@@ -4956,23 +4991,44 @@ export interface components {
             };
             /** @description What to make and say. Null when the business has not written a valid one */
             brief: {
+                /** @description Required to publish. What the content should achieve */
                 objective: string;
+                /** @description Key points to get across */
                 messaging?: string;
-                /** @default [] */
+                /**
+                 * @description Accounts or names every publication must mention
+                 * @default []
+                 */
                 requiredMentions: string[];
-                /** @default [] */
+                /**
+                 * @description Hashtags every publication must carry
+                 * @default []
+                 */
                 hashtags: string[];
-                /** @default [] */
+                /**
+                 * @description Things creators must not say
+                 * @default []
+                 */
                 prohibitedClaims: string[];
+                /** @description How long a clip should be, like 15 to 45 seconds */
                 lengthGuidance?: string;
+                /** @description Captions, format, watermark and similar rules */
                 editingRequirements?: string;
-                /** @default {} */
+                /**
+                 * @description A note per platform, keyed by platform name
+                 * @default {}
+                 */
                 platformNotes: {
                     [key: string]: string;
                 };
+                /** @description The ad disclosure creators must use, like #ad */
                 disclosure?: string;
+                /** @description How and when to post */
                 publicationInstructions?: string;
-                /** @default [] */
+                /**
+                 * @description Links to content that shows the style wanted
+                 * @default []
+                 */
                 exampleUrls: string[];
             } | null;
             eligibility: {
@@ -4985,23 +5041,39 @@ export interface components {
             };
             /** @description What a creator earns. Program credentials and link templates are never included */
             terms: ({
+                /** @description Required to publish. Cents paid per 1,000 verified views */
                 cpmCents: number;
+                /** @description A different rate from a view count upward, ascending by fromViews */
                 tiers?: {
                     fromViews: number;
                     cpmCents: number;
                 }[];
-                /** @default 0 */
+                /**
+                 * @description A publication earns nothing below this many views
+                 * @default 0
+                 */
                 minQualifyingViews: number;
+                /** @description The most one publication can earn, in cents */
                 maxPayoutPerPublicationCents?: number;
+                /** @description The most one creator can earn in the campaign, in cents */
                 maxPayoutPerCreatorCents?: number;
-                /** @default 0 */
+                /**
+                 * @description Flat bonus in cents for each approved publication
+                 * @default 0
+                 */
                 publicationBonusCents: number;
-                /** @default [] */
+                /**
+                 * @description One-time bonuses when a publication reaches a view count, ascending by views
+                 * @default []
+                 */
                 milestones: {
                     views: number;
                     bonusCents: number;
                 }[];
-                /** @default 7 */
+                /**
+                 * @description Days earnings wait before they can be paid out (0 to 365)
+                 * @default 7
+                 */
                 holdDays: number;
                 /** @constant */
                 type: "clipping";
@@ -5084,23 +5156,44 @@ export interface components {
                 startsAt: string | null;
                 endsAt: string | null;
                 brief: {
+                    /** @description Required to publish. What the content should achieve */
                     objective: string;
+                    /** @description Key points to get across */
                     messaging?: string;
-                    /** @default [] */
+                    /**
+                     * @description Accounts or names every publication must mention
+                     * @default []
+                     */
                     requiredMentions: string[];
-                    /** @default [] */
+                    /**
+                     * @description Hashtags every publication must carry
+                     * @default []
+                     */
                     hashtags: string[];
-                    /** @default [] */
+                    /**
+                     * @description Things creators must not say
+                     * @default []
+                     */
                     prohibitedClaims: string[];
+                    /** @description How long a clip should be, like 15 to 45 seconds */
                     lengthGuidance?: string;
+                    /** @description Captions, format, watermark and similar rules */
                     editingRequirements?: string;
-                    /** @default {} */
+                    /**
+                     * @description A note per platform, keyed by platform name
+                     * @default {}
+                     */
                     platformNotes: {
                         [key: string]: string;
                     };
+                    /** @description The ad disclosure creators must use, like #ad */
                     disclosure?: string;
+                    /** @description How and when to post */
                     publicationInstructions?: string;
-                    /** @default [] */
+                    /**
+                     * @description Links to content that shows the style wanted
+                     * @default []
+                     */
                     exampleUrls: string[];
                 } | null;
                 orgName: string;
@@ -5692,23 +5785,44 @@ export interface components {
             };
             /** @description What to make and say. Null when the business has not written a valid one */
             brief: {
+                /** @description Required to publish. What the content should achieve */
                 objective: string;
+                /** @description Key points to get across */
                 messaging?: string;
-                /** @default [] */
+                /**
+                 * @description Accounts or names every publication must mention
+                 * @default []
+                 */
                 requiredMentions: string[];
-                /** @default [] */
+                /**
+                 * @description Hashtags every publication must carry
+                 * @default []
+                 */
                 hashtags: string[];
-                /** @default [] */
+                /**
+                 * @description Things creators must not say
+                 * @default []
+                 */
                 prohibitedClaims: string[];
+                /** @description How long a clip should be, like 15 to 45 seconds */
                 lengthGuidance?: string;
+                /** @description Captions, format, watermark and similar rules */
                 editingRequirements?: string;
-                /** @default {} */
+                /**
+                 * @description A note per platform, keyed by platform name
+                 * @default {}
+                 */
                 platformNotes: {
                     [key: string]: string;
                 };
+                /** @description The ad disclosure creators must use, like #ad */
                 disclosure?: string;
+                /** @description How and when to post */
                 publicationInstructions?: string;
-                /** @default [] */
+                /**
+                 * @description Links to content that shows the style wanted
+                 * @default []
+                 */
                 exampleUrls: string[];
             } | null;
             eligibility: {
@@ -5721,23 +5835,39 @@ export interface components {
             };
             /** @description What a creator earns. Program credentials and link templates are never included */
             terms: ({
+                /** @description Required to publish. Cents paid per 1,000 verified views */
                 cpmCents: number;
+                /** @description A different rate from a view count upward, ascending by fromViews */
                 tiers?: {
                     fromViews: number;
                     cpmCents: number;
                 }[];
-                /** @default 0 */
+                /**
+                 * @description A publication earns nothing below this many views
+                 * @default 0
+                 */
                 minQualifyingViews: number;
+                /** @description The most one publication can earn, in cents */
                 maxPayoutPerPublicationCents?: number;
+                /** @description The most one creator can earn in the campaign, in cents */
                 maxPayoutPerCreatorCents?: number;
-                /** @default 0 */
+                /**
+                 * @description Flat bonus in cents for each approved publication
+                 * @default 0
+                 */
                 publicationBonusCents: number;
-                /** @default [] */
+                /**
+                 * @description One-time bonuses when a publication reaches a view count, ascending by views
+                 * @default []
+                 */
                 milestones: {
                     views: number;
                     bonusCents: number;
                 }[];
-                /** @default 7 */
+                /**
+                 * @description Days earnings wait before they can be paid out (0 to 365)
+                 * @default 7
+                 */
                 holdDays: number;
                 /** @constant */
                 type: "clipping";
@@ -6275,7 +6405,10 @@ export interface operations {
     };
     "campaigns.create": {
         parameters: {
-            query?: never;
+            query?: {
+                /** @description Validate and answer as the real call would, changing nothing. The response carries `X-Dry-Run: true` and status 200. */
+                dry_run?: components["parameters"]["DryRun"];
+            };
             header?: {
                 /** @description Any unique string. Repeating the call with the same key and input within 24 hours returns the first result (with `Idempotency-Replayed: true`) instead of acting again; the same key with a different input is a 409. */
                 "Idempotency-Key"?: components["parameters"]["IdempotencyKey"];
@@ -6294,17 +6427,251 @@ export interface operations {
                     startsAt?: string | null;
                     endsAt?: string | null;
                     platforms?: ("tiktok" | "instagram" | "youtube" | "facebook" | "x")[];
+                    /** @description A category slug from public.categories.list, like `ecommerce`; other text is kept as written */
                     industry?: string | null;
-                    /** @description Who may join: countries, platforms, minFollowers, categories, requireVerifiedAccount, requireApproval, autoApprove */
+                    /**
+                     * @description Who may join. Every field is optional; an empty object lets anyone in
+                     * @example {
+                     *       "countries": [
+                     *         "US",
+                     *         "CA"
+                     *       ],
+                     *       "minFollowers": 1000,
+                     *       "requireVerifiedAccount": true
+                     *     }
+                     */
                     eligibility?: {
+                        /**
+                         * @description ISO 3166-1 alpha-2 codes creators must be in; empty means worldwide
+                         * @default []
+                         */
+                        countries?: string[];
+                        /**
+                         * @description Platforms a creator needs a connected account on; empty means the campaign's platforms
+                         * @default []
+                         */
+                        platforms?: ("tiktok" | "instagram" | "youtube" | "facebook" | "x")[];
+                        /** @description Followers needed on one connected account; 0, null or absent means no minimum */
+                        minFollowers?: number | null;
+                        /**
+                         * @description Category slugs from public.categories.list the creator must work in; empty means any
+                         * @default []
+                         */
+                        categories?: string[];
+                        /**
+                         * @description Only creators with a verified social account
+                         * @default false
+                         */
+                        requireVerifiedAccount?: boolean;
+                        /**
+                         * @description Public campaigns: hold joiners until a member approves them
+                         * @default false
+                         */
+                        requireApproval?: boolean;
+                        /**
+                         * @description Application campaigns: accept eligible applicants without review
+                         * @default false
+                         */
+                        autoApprove?: boolean;
+                    } & {
                         [key: string]: unknown;
                     };
-                    /** @description Clipping: cpmCents, tiers, caps, bonuses, holdDays. Ambassador: destinationUrl, conversionEvent, model, product */
+                    /**
+                     * @description Pay rules, by campaign type. Clipping: `cpmCents` is required to publish. Ambassador: `destinationUrl`, `conversionEvent`, `model` and `product.name` are; its `program` is set with campaigns.program.connect, not here. Amounts are integer cents, rates basis points (2000 = 20%)
+                     * @example {
+                     *       "cpmCents": 300,
+                     *       "minQualifyingViews": 1000,
+                     *       "maxPayoutPerPublicationCents": 50000,
+                     *       "maxPayoutPerCreatorCents": 200000,
+                     *       "publicationBonusCents": 500,
+                     *       "milestones": [
+                     *         {
+                     *           "views": 100000,
+                     *           "bonusCents": 2500
+                     *         }
+                     *       ],
+                     *       "holdDays": 7
+                     *     }
+                     * @example {
+                     *       "destinationUrl": "https://acme.example/signup",
+                     *       "conversionEvent": "purchase",
+                     *       "model": {
+                     *         "type": "percent",
+                     *         "rateBps": 2000
+                     *       },
+                     *       "attributionWindowDays": 30,
+                     *       "holdDays": 30,
+                     *       "product": {
+                     *         "name": "Acme Pro",
+                     *         "description": "Team plan",
+                     *         "targetAudience": "Small agencies",
+                     *         "url": "https://acme.example/pro"
+                     *       }
+                     *     }
+                     */
                     config?: {
                         [key: string]: unknown;
-                    };
-                    /** @description Creative brief: objective, messaging, requiredMentions, hashtags, prohibitedClaims, disclosure */
+                    } | ({
+                        /** @description Required to publish. Cents paid per 1,000 verified views */
+                        cpmCents?: number;
+                        /** @description A different rate from a view count upward, ascending by fromViews */
+                        tiers?: {
+                            fromViews: number;
+                            cpmCents: number;
+                        }[];
+                        /**
+                         * @description A publication earns nothing below this many views
+                         * @default 0
+                         */
+                        minQualifyingViews?: number;
+                        /** @description The most one publication can earn, in cents */
+                        maxPayoutPerPublicationCents?: number;
+                        /** @description The most one creator can earn in the campaign, in cents */
+                        maxPayoutPerCreatorCents?: number;
+                        /**
+                         * @description Flat bonus in cents for each approved publication
+                         * @default 0
+                         */
+                        publicationBonusCents?: number;
+                        /**
+                         * @description One-time bonuses when a publication reaches a view count, ascending by views
+                         * @default []
+                         */
+                        milestones?: {
+                            views: number;
+                            bonusCents: number;
+                        }[];
+                        /**
+                         * @description Days earnings wait before they can be paid out (0 to 365)
+                         * @default 7
+                         */
+                        holdDays?: number;
+                    } & {
+                        [key: string]: unknown;
+                    }) | ({
+                        /**
+                         * Format: uri
+                         * @description Required to publish. Where referral links send people
+                         */
+                        destinationUrl?: string;
+                        /** @description Required to publish. What counts as a conversion: purchase, signup, lead, subscription */
+                        conversionEvent?: string;
+                        /** @description Required to publish. What a creator earns per conversion. One of: {type:percent, rateBps} (2000 = 20% of the sale); {type:fixed, amountCents}; {type:recurring, rateBps, durationMonths?} (every billing period when absent); {type:tiered, tiers:[{fromConversions, amountCents}]} (starts at conversion 1); {type:lead, amountCents}; {type:hybrid, activityAmountCents, commission: percent or fixed} */
+                        model?: {
+                            /** @constant */
+                            type: "percent";
+                            rateBps: number;
+                        } | {
+                            /** @constant */
+                            type: "fixed";
+                            amountCents: number;
+                        } | {
+                            /** @constant */
+                            type: "recurring";
+                            rateBps: number;
+                            durationMonths?: number;
+                        } | {
+                            /** @constant */
+                            type: "tiered";
+                            tiers: {
+                                fromConversions: number;
+                                amountCents: number;
+                            }[];
+                        } | {
+                            /** @constant */
+                            type: "lead";
+                            amountCents: number;
+                        } | {
+                            /** @constant */
+                            type: "hybrid";
+                            activityAmountCents: number;
+                            commission: {
+                                /** @constant */
+                                type: "percent";
+                                rateBps: number;
+                            } | {
+                                /** @constant */
+                                type: "fixed";
+                                amountCents: number;
+                            };
+                        };
+                        /**
+                         * @description Days after a click during which a conversion counts
+                         * @default 30
+                         */
+                        attributionWindowDays?: number;
+                        /**
+                         * @description Days a commission waits before it can be paid out (0 to 365)
+                         * @default 30
+                         */
+                        holdDays?: number;
+                        /** @description Required to publish (name). What creators promote */
+                        product?: {
+                            name: string;
+                            description?: string;
+                            targetAudience?: string;
+                            /** Format: uri */
+                            url?: string;
+                        };
+                    } & {
+                        [key: string]: unknown;
+                    });
+                    /**
+                     * @description The creative brief creators work from. Publishing needs `objective`
+                     * @example {
+                     *       "objective": "Show the product in daily use",
+                     *       "messaging": "Fast setup, no card needed",
+                     *       "hashtags": [
+                     *         "#acme"
+                     *       ],
+                     *       "lengthGuidance": "15 to 45 seconds",
+                     *       "disclosure": "#ad",
+                     *       "exampleUrls": [
+                     *         "https://www.tiktok.com/@acme/video/1"
+                     *       ]
+                     *     }
+                     */
                     brief?: {
+                        /** @description Required to publish. What the content should achieve */
+                        objective?: string;
+                        /** @description Key points to get across */
+                        messaging?: string;
+                        /**
+                         * @description Accounts or names every publication must mention
+                         * @default []
+                         */
+                        requiredMentions?: string[];
+                        /**
+                         * @description Hashtags every publication must carry
+                         * @default []
+                         */
+                        hashtags?: string[];
+                        /**
+                         * @description Things creators must not say
+                         * @default []
+                         */
+                        prohibitedClaims?: string[];
+                        /** @description How long a clip should be, like 15 to 45 seconds */
+                        lengthGuidance?: string;
+                        /** @description Captions, format, watermark and similar rules */
+                        editingRequirements?: string;
+                        /**
+                         * @description A note per platform, keyed by platform name
+                         * @default {}
+                         */
+                        platformNotes?: {
+                            [key: string]: string;
+                        };
+                        /** @description The ad disclosure creators must use, like #ad */
+                        disclosure?: string;
+                        /** @description How and when to post */
+                        publicationInstructions?: string;
+                        /**
+                         * @description Links to content that shows the style wanted
+                         * @default []
+                         */
+                        exampleUrls?: string[];
+                    } & {
                         [key: string]: unknown;
                     };
                     currency?: string;
@@ -6410,17 +6777,251 @@ export interface operations {
                     startsAt?: string | null;
                     endsAt?: string | null;
                     platforms?: ("tiktok" | "instagram" | "youtube" | "facebook" | "x")[];
+                    /** @description A category slug from public.categories.list, like `ecommerce`; other text is kept as written */
                     industry?: string | null;
-                    /** @description Who may join: countries, platforms, minFollowers, categories, requireVerifiedAccount, requireApproval, autoApprove */
+                    /**
+                     * @description Who may join. Every field is optional; an empty object lets anyone in
+                     * @example {
+                     *       "countries": [
+                     *         "US",
+                     *         "CA"
+                     *       ],
+                     *       "minFollowers": 1000,
+                     *       "requireVerifiedAccount": true
+                     *     }
+                     */
                     eligibility?: {
+                        /**
+                         * @description ISO 3166-1 alpha-2 codes creators must be in; empty means worldwide
+                         * @default []
+                         */
+                        countries?: string[];
+                        /**
+                         * @description Platforms a creator needs a connected account on; empty means the campaign's platforms
+                         * @default []
+                         */
+                        platforms?: ("tiktok" | "instagram" | "youtube" | "facebook" | "x")[];
+                        /** @description Followers needed on one connected account; 0, null or absent means no minimum */
+                        minFollowers?: number | null;
+                        /**
+                         * @description Category slugs from public.categories.list the creator must work in; empty means any
+                         * @default []
+                         */
+                        categories?: string[];
+                        /**
+                         * @description Only creators with a verified social account
+                         * @default false
+                         */
+                        requireVerifiedAccount?: boolean;
+                        /**
+                         * @description Public campaigns: hold joiners until a member approves them
+                         * @default false
+                         */
+                        requireApproval?: boolean;
+                        /**
+                         * @description Application campaigns: accept eligible applicants without review
+                         * @default false
+                         */
+                        autoApprove?: boolean;
+                    } & {
                         [key: string]: unknown;
                     };
-                    /** @description Clipping: cpmCents, tiers, caps, bonuses, holdDays. Ambassador: destinationUrl, conversionEvent, model, product */
+                    /**
+                     * @description Pay rules, by campaign type. Clipping: `cpmCents` is required to publish. Ambassador: `destinationUrl`, `conversionEvent`, `model` and `product.name` are; its `program` is set with campaigns.program.connect, not here. Amounts are integer cents, rates basis points (2000 = 20%)
+                     * @example {
+                     *       "cpmCents": 300,
+                     *       "minQualifyingViews": 1000,
+                     *       "maxPayoutPerPublicationCents": 50000,
+                     *       "maxPayoutPerCreatorCents": 200000,
+                     *       "publicationBonusCents": 500,
+                     *       "milestones": [
+                     *         {
+                     *           "views": 100000,
+                     *           "bonusCents": 2500
+                     *         }
+                     *       ],
+                     *       "holdDays": 7
+                     *     }
+                     * @example {
+                     *       "destinationUrl": "https://acme.example/signup",
+                     *       "conversionEvent": "purchase",
+                     *       "model": {
+                     *         "type": "percent",
+                     *         "rateBps": 2000
+                     *       },
+                     *       "attributionWindowDays": 30,
+                     *       "holdDays": 30,
+                     *       "product": {
+                     *         "name": "Acme Pro",
+                     *         "description": "Team plan",
+                     *         "targetAudience": "Small agencies",
+                     *         "url": "https://acme.example/pro"
+                     *       }
+                     *     }
+                     */
                     config?: {
                         [key: string]: unknown;
-                    };
-                    /** @description Creative brief: objective, messaging, requiredMentions, hashtags, prohibitedClaims, disclosure */
+                    } | ({
+                        /** @description Required to publish. Cents paid per 1,000 verified views */
+                        cpmCents?: number;
+                        /** @description A different rate from a view count upward, ascending by fromViews */
+                        tiers?: {
+                            fromViews: number;
+                            cpmCents: number;
+                        }[];
+                        /**
+                         * @description A publication earns nothing below this many views
+                         * @default 0
+                         */
+                        minQualifyingViews?: number;
+                        /** @description The most one publication can earn, in cents */
+                        maxPayoutPerPublicationCents?: number;
+                        /** @description The most one creator can earn in the campaign, in cents */
+                        maxPayoutPerCreatorCents?: number;
+                        /**
+                         * @description Flat bonus in cents for each approved publication
+                         * @default 0
+                         */
+                        publicationBonusCents?: number;
+                        /**
+                         * @description One-time bonuses when a publication reaches a view count, ascending by views
+                         * @default []
+                         */
+                        milestones?: {
+                            views: number;
+                            bonusCents: number;
+                        }[];
+                        /**
+                         * @description Days earnings wait before they can be paid out (0 to 365)
+                         * @default 7
+                         */
+                        holdDays?: number;
+                    } & {
+                        [key: string]: unknown;
+                    }) | ({
+                        /**
+                         * Format: uri
+                         * @description Required to publish. Where referral links send people
+                         */
+                        destinationUrl?: string;
+                        /** @description Required to publish. What counts as a conversion: purchase, signup, lead, subscription */
+                        conversionEvent?: string;
+                        /** @description Required to publish. What a creator earns per conversion. One of: {type:percent, rateBps} (2000 = 20% of the sale); {type:fixed, amountCents}; {type:recurring, rateBps, durationMonths?} (every billing period when absent); {type:tiered, tiers:[{fromConversions, amountCents}]} (starts at conversion 1); {type:lead, amountCents}; {type:hybrid, activityAmountCents, commission: percent or fixed} */
+                        model?: {
+                            /** @constant */
+                            type: "percent";
+                            rateBps: number;
+                        } | {
+                            /** @constant */
+                            type: "fixed";
+                            amountCents: number;
+                        } | {
+                            /** @constant */
+                            type: "recurring";
+                            rateBps: number;
+                            durationMonths?: number;
+                        } | {
+                            /** @constant */
+                            type: "tiered";
+                            tiers: {
+                                fromConversions: number;
+                                amountCents: number;
+                            }[];
+                        } | {
+                            /** @constant */
+                            type: "lead";
+                            amountCents: number;
+                        } | {
+                            /** @constant */
+                            type: "hybrid";
+                            activityAmountCents: number;
+                            commission: {
+                                /** @constant */
+                                type: "percent";
+                                rateBps: number;
+                            } | {
+                                /** @constant */
+                                type: "fixed";
+                                amountCents: number;
+                            };
+                        };
+                        /**
+                         * @description Days after a click during which a conversion counts
+                         * @default 30
+                         */
+                        attributionWindowDays?: number;
+                        /**
+                         * @description Days a commission waits before it can be paid out (0 to 365)
+                         * @default 30
+                         */
+                        holdDays?: number;
+                        /** @description Required to publish (name). What creators promote */
+                        product?: {
+                            name: string;
+                            description?: string;
+                            targetAudience?: string;
+                            /** Format: uri */
+                            url?: string;
+                        };
+                    } & {
+                        [key: string]: unknown;
+                    });
+                    /**
+                     * @description The creative brief creators work from. Publishing needs `objective`
+                     * @example {
+                     *       "objective": "Show the product in daily use",
+                     *       "messaging": "Fast setup, no card needed",
+                     *       "hashtags": [
+                     *         "#acme"
+                     *       ],
+                     *       "lengthGuidance": "15 to 45 seconds",
+                     *       "disclosure": "#ad",
+                     *       "exampleUrls": [
+                     *         "https://www.tiktok.com/@acme/video/1"
+                     *       ]
+                     *     }
+                     */
                     brief?: {
+                        /** @description Required to publish. What the content should achieve */
+                        objective?: string;
+                        /** @description Key points to get across */
+                        messaging?: string;
+                        /**
+                         * @description Accounts or names every publication must mention
+                         * @default []
+                         */
+                        requiredMentions?: string[];
+                        /**
+                         * @description Hashtags every publication must carry
+                         * @default []
+                         */
+                        hashtags?: string[];
+                        /**
+                         * @description Things creators must not say
+                         * @default []
+                         */
+                        prohibitedClaims?: string[];
+                        /** @description How long a clip should be, like 15 to 45 seconds */
+                        lengthGuidance?: string;
+                        /** @description Captions, format, watermark and similar rules */
+                        editingRequirements?: string;
+                        /**
+                         * @description A note per platform, keyed by platform name
+                         * @default {}
+                         */
+                        platformNotes?: {
+                            [key: string]: string;
+                        };
+                        /** @description The ad disclosure creators must use, like #ad */
+                        disclosure?: string;
+                        /** @description How and when to post */
+                        publicationInstructions?: string;
+                        /**
+                         * @description Links to content that shows the style wanted
+                         * @default []
+                         */
+                        exampleUrls?: string[];
+                    } & {
                         [key: string]: unknown;
                     };
                     currency?: string;
@@ -9061,7 +9662,7 @@ export interface operations {
                     kind: "video" | "audio" | "image" | "logo" | "document" | "caption" | "copy";
                     /**
                      * Format: uri
-                     * @description The file's address. Files are linked, not uploaded: host the file first (uploading through the dashboard is the only way to store one with Click Ambassador)
+                     * @description The file's address: one you host, or the `url` assets.upload_url returned after you sent the file there
                      */
                     url: string;
                     /**
@@ -9088,6 +9689,45 @@ export interface operations {
                 content: {
                     "application/json": {
                         data: components["schemas"]["Asset"];
+                    };
+                };
+            };
+            429: components["responses"]["Error"];
+            default: components["responses"]["Error"];
+        };
+    };
+    "assets.upload_url": {
+        parameters: {
+            query?: never;
+            header?: {
+                /** @description Any unique string. Repeating the call with the same key and input within 24 hours returns the first result (with `Idempotency-Replayed: true`) instead of acting again; the same key with a different input is a 409. */
+                "Idempotency-Key"?: components["parameters"]["IdempotencyKey"];
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": {
+                    /** @description Like raw-cut-01.mp4; kept at the end of the stored name */
+                    fileName: string;
+                    /** @description The file's media type, like video/mp4; the upload must send the same Content-Type */
+                    contentType: string;
+                };
+            };
+        };
+        responses: {
+            /** @description Success */
+            200: {
+                headers: {
+                    "RateLimit-Limit": components["headers"]["RateLimit-Limit"];
+                    "RateLimit-Remaining": components["headers"]["RateLimit-Remaining"];
+                    "RateLimit-Reset": components["headers"]["RateLimit-Reset"];
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        data: components["schemas"]["AssetUpload"];
                     };
                 };
             };
@@ -9150,7 +9790,7 @@ export interface operations {
                     kind?: "video" | "audio" | "image" | "logo" | "document" | "caption" | "copy";
                     /**
                      * Format: uri
-                     * @description The file's address. Files are linked, not uploaded: host the file first (uploading through the dashboard is the only way to store one with Click Ambassador)
+                     * @description The file's address: one you host, or the `url` assets.upload_url returned after you sent the file there
                      */
                     url?: string;
                     /**

@@ -352,7 +352,7 @@ const unwrap = (schema: Record<string, any>): { type?: string; schema: Record<st
 const fieldOf = (op: OperationSpec, flag: string) => [flag, camel(flag), `${camel(flag)}Id`].find((name) => op.fields[name]);
 
 async function readInput(ctx: Context, raw: string): Promise<string> {
-  if (raw === "-") return ctx.io.readStdin();
+  if (raw === "-" || raw === "@-") return ctx.io.readStdin();
   if (raw.startsWith("@")) {
     try {
       return readFileSync(raw.slice(1), "utf8");
@@ -485,8 +485,85 @@ function operationHelp(op: OperationSpec): string {
       ? "Needs no credentials."
       : `For ${op.audience === "any" ? "business and creator" : op.audience} tokens${op.scopes.length ? ` with the scope ${op.scopes.join(" + ")}` : ""}.`,
     marks.filter(Boolean).join(" · "),
-    ...(Object.keys(op.fields).length ? ["", table(Object.entries(op.fields).map(([name, field]) => describeField(name, field)))] : []),
+    ...(Object.keys(op.fields).length
+      ? ["", fieldTable(Object.entries(op.fields).map(([name, field]) => describeField(name, field)))]
+      : []),
+    ...Object.entries(op.fields).flatMap(([name, field]) => shapeHelp(`--${kebab(name)}`, field.schema)),
   ].join("\n");
+}
+
+type Shape = {
+  type?: unknown;
+  description?: string;
+  properties?: Record<string, Shape>;
+  anyOf?: Shape[];
+  items?: Shape;
+  enum?: unknown[];
+  examples?: unknown[];
+  default?: unknown;
+};
+const WIDTH = 100;
+
+/** Text broken at spaces to `width`, every line after the first indented to line up under it. */
+function wrap(text: string, width: number, indent: string): string {
+  const lines: string[] = [];
+  let line = "";
+  for (const word of text.split(/\s+/)) {
+    if (line && line.length + 1 + word.length > width) {
+      lines.push(line);
+      line = word;
+    } else line = line ? `${line} ${word}` : word;
+  }
+  return [...lines, line].join(`\n${indent}`);
+}
+
+/** The options table with nothing cut off: the last column wraps under itself. */
+function fieldTable(rows: Record<string, string>[]): string {
+  const names = ["option", "takes", "required"] as const;
+  const widths = names.map((n) => Math.min(Math.max(n.length, ...rows.map((r) => r[n]!.length)), 44));
+  const lead = (r: Record<string, string>) => names.map((n, i) => r[n]!.padEnd(widths[i]!)).join("  ");
+  const indent = " ".repeat(widths.reduce((sum, w) => sum + w + 2, 0));
+  return [
+    `${lead({ option: "OPTION", takes: "TAKES", required: "REQUIRED" })}  ABOUT`,
+    ...rows.map((r) => `${lead(r)}  ${wrap(r.about!, Math.max(WIDTH - indent.length, 30), indent)}`.trimEnd()),
+  ].join("\n");
+}
+
+/** A JSON option's fields, when the API document describes them: `--config`, `--brief`, `--eligibility`. */
+function shapeHelp(flag: string, schema: Shape, depth = 0): string[] {
+  const variants = schema.anyOf?.filter((v) => v.properties) ?? (schema.properties ? [schema] : []);
+  if (!variants.length) return [];
+  const kind = (f: Shape): string =>
+    f.enum
+      ? f.enum.join("|")
+      : f.type === "array"
+        ? `${f.items ? kind(f.items) : "value"}[]`
+        : f.anyOf
+          ? f.anyOf.map(kind).join(" or ")
+          : String(f.type ?? "value");
+  const pad = "  ".repeat(depth + 1);
+  return [
+    "",
+    `${"  ".repeat(depth)}${flag} takes JSON${variants.length > 1 ? ", one of these shapes" : ""}:`,
+    ...variants.flatMap((v) => [
+      ...(variants.length > 1 && v.description ? [`${pad}${v.description}`] : []),
+      ...Object.entries(v.properties!).flatMap(([name, f]) => {
+        const head = `${name} (${kind(f)}${f.default !== undefined ? `, default ${JSON.stringify(f.default)}` : ""})`;
+        const nested = f.type === "array" ? f.items : f;
+        return [
+          `${pad}  ${wrap(`${head}${f.description ? `: ${f.description}` : ""}`, WIDTH - pad.length - 4, `${pad}    `)}`,
+          ...(nested?.properties
+            ? [
+                `${pad}    fields: ${Object.entries(nested.properties)
+                  .map(([n, x]) => `${n} (${kind(x)})`)
+                  .join(", ")}`,
+              ]
+            : []),
+        ];
+      }),
+      ...(v.examples?.length ? [`${pad}  Example: ${JSON.stringify(v.examples[0])}`] : []),
+    ]),
+  ];
 }
 
 async function callOperation(ctx: Context, op: OperationSpec, positionals: string[], tail: string[]): Promise<void> {

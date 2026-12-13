@@ -79,7 +79,7 @@ export interface Resources {
     /**
      * Create a draft campaign
      *
-     * Creates a draft clipping or ambassador campaign. Nothing is visible to creators and no money moves until the draft is funded and published with campaigns.publish. Fill the rest of the draft with campaigns.update.
+     * Creates a draft clipping or ambassador campaign. Nothing is visible to creators and no money moves until the draft is funded and published with campaigns.publish. Fill the rest of the draft with campaigns.update. A draft may be incomplete, but a value that could never publish (a rate of zero, an unknown commission model) is refused here. Use dry_run to check the input without creating anything.
      *
      * `POST /api/v1/campaigns` · business token, scope campaigns:write
      */
@@ -128,7 +128,7 @@ export interface Resources {
       /**
        * Set where an ambassador campaign's referral program lives
        *
-       * `managed`: Click Ambassador creates and runs the program. `referalli_connected`: a program the business already runs at Referalli; the credentials are tested with a live call first, stored encrypted and never returned. `external`: any other platform, described by its link template. A draft can take any source; after publication only the credentials of the same connected program can be replaced (send the same programId with new credentials). Free.
+       * `managed`: Click Ambassador creates and runs the program. `referalli_connected`: a program the business already runs at Referalli; the credentials are tested with a live call first, stored encrypted and never returned. `external`: any other platform, described by its link template. A draft can take any source; after publication only the credentials of the same connected program can be replaced (send the same programId with new credentials). A Referalli API key needs the scopes programs:read, partners:write, links:write, referrals:read and commissions:read, plus referrals:write and billing:write unless `reportsOwnConversions` is true; payouts:read and webhooks:write are optional (payout status, and updates pushed instead of polled). A refusal names every missing scope at once. Free.
        *
        * `PUT /api/v1/campaigns/{id}/program` · business token, scope campaigns:write
        */
@@ -707,11 +707,19 @@ export interface Resources {
     /**
      * Add an asset by its address
      *
-     * Adds a file or a piece of copy to the library, or to one campaign when `campaignId` is given; creators with access see it at once. The asset is linked by URL. Free.
+     * Adds a file or a piece of copy to the library, or to one campaign when `campaignId` is given; creators with access see it at once. The asset is linked by URL; to store the file here first, see assets.upload_url. Free.
      *
      * `POST /api/v1/assets` · business token, scope content:write
      */
     create: Method<"assets.create">;
+    /**
+     * Get an address to upload a file to
+     *
+     * To store a file (a raw video, an image, a logo) with Click Ambassador: call this, send the file with `PUT uploadUrl` and exactly the returned `headers` within the hour, then call assets.create with the returned `url`. Nothing is listed for creators until assets.create. Answers `unsupported` on a server without file storage. Free.
+     *
+     * `POST /api/v1/assets/upload-url` · business token, scope content:write
+     */
+    uploadUrl: Method<"assets.upload_url">;
     /**
      * Edit an asset
      *
