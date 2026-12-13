@@ -613,7 +613,7 @@ export interface paths {
         };
         /**
          * List a campaign's invitations
-         * @description Invitations sent for one campaign: to creators, to email addresses, and open links, with their status. `token` is the secret part of the invitation link. Reads only.
+         * @description Invitations sent for one campaign: to creators, to email addresses, to social handles (`platform` and `handle`), and open links, with their status. `token` is the secret part of the invitation link (https://clickambassador.com/invite/{token}). Reads only.
          */
         get: operations["invitations.list"];
         put?: never;
@@ -2160,6 +2160,30 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/organization/ai-key": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        /**
+         * Save the organization's own Anthropic API key
+         * @description AI features run on the organization's own Anthropic key, never on one of ours: with a key saved, a creator's draft is also read for prohibited claims made in other words, and Anthropic bills the key's owner for those few calls. Without a key the drafts are still checked word for word. The key is checked with Anthropic first (a wrong one is refused with `invalid`), stored encrypted, replaces any earlier key and is never returned: organization.get only says `aiKeySet`. Needs a member who manages the organization.
+         */
+        put: operations["organization.ai_key.set"];
+        post?: never;
+        /**
+         * Remove the organization's Anthropic API key
+         * @description Deletes the stored key. From then on drafts are checked for prohibited claims word for word only, and nothing more is billed to the key. Checks already made stay on their drafts.
+         */
+        delete: operations["organization.ai_key.remove"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/brands": {
         parameters: {
             query?: never;
@@ -2942,6 +2966,26 @@ export interface paths {
          * @description Replaces the description or evidence link of a submission that is still under review and puts it back in the business's review queue. A publication that was verified or rejected can no longer be changed (409); open a dispute instead.
          */
         patch: operations["creator.publications.update"];
+        trace?: never;
+    };
+    "/api/v1/creator/publications/{id}/ad-code": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        /**
+         * Give the brand the ad code of a clip, or withdraw it
+         * @description In a campaign whose rights include paid ads (`rights.paidAds` on the publication), the brand needs the creator's authorization to run each clip as an ad: on TikTok the Spark Ads code (the clip's Ad settings, Generate code), on Instagram and Facebook the partnership ad code. Send it as `code`; send null to withdraw it. The brand reads it on the publication. Refused (422) where the campaign does not run ads. Moves no money.
+         */
+        put: operations["creator.publications.ad_code.set"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
         trace?: never;
     };
     "/api/v1/creator/analytics/overview": {
@@ -4106,6 +4150,8 @@ export interface components {
             token: string;
             creatorId: string | null;
             email: string | null;
+            platform: ("tiktok" | "instagram" | "youtube" | "facebook" | "x") | null;
+            handle: string | null;
             message: string | null;
             followUpDays: number[];
             followUpsSent: number;
@@ -4170,6 +4216,11 @@ export interface components {
                 checkedAt: string;
                 ok: boolean;
                 problems: string[];
+                /**
+                 * @description The video itself, where the platform publishes pictures of it (YouTube): `match` when those pictures are moments of the approved draft, `differ` when they are not (a problem), `unread` when the draft is a link to a page and not a video file; absent where the platform gives no pictures
+                 * @enum {string}
+                 */
+                frames?: "match" | "differ" | "unread";
             } | null;
             /** Format: date-time */
             submittedAt: string;
@@ -4206,38 +4257,32 @@ export interface components {
             verifiedAt: string | null;
             lastSyncedAt: string | null;
             syncError: string | null;
+            /** @description Which of the brief's angles the clip takes, when the creator said */
+            angle: string | null;
+            /** @description The creator's authorization to run the clip as a paid ad (a TikTok Spark Ads code, a Meta partnership ad code), in a campaign whose `config.rights.paidAds` is on */
+            adCode: string | null;
+            adCodeAt: string | null;
+            /** @description The earlier publication this is the same video as (by the same creator on another account, or by another creator in the campaign). The first post of a video counts; a later one waits in `pending_verification` with a `duplicate_clip` fraud alert until a reviewer decides. Detected where the platform publishes pictures of the video (YouTube) */
+            duplicateOfId: string | null;
             creatorName: string;
             creatorUsername: string;
             accountHandle: string | null;
             /** @description In the library listing */
             campaignName?: string;
-        };
-        Publication: {
-            /** Format: uuid */
-            id: string;
-            /** Format: uuid */
-            participationId: string;
-            /** Format: uuid */
-            campaignId: string;
-            /** Format: uuid */
-            creatorId: string;
-            socialAccountId: string | null;
-            /** @enum {string} */
-            platform: "tiktok" | "instagram" | "youtube" | "facebook" | "x";
-            url: string;
-            normalizedUrl: string;
-            description: string | null;
-            evidenceUrl: string | null;
-            /** @enum {string} */
-            status: "submitted" | "pending_verification" | "verified" | "rejected" | "restricted" | "removed" | "unavailable";
-            reviewNote: string | null;
-            views: number;
-            settledCents: number;
-            /** Format: date-time */
-            submittedAt: string;
-            verifiedAt: string | null;
-            lastSyncedAt: string | null;
-            syncError: string | null;
+            /** @description In the library listing: the currency of `settledCents` */
+            currency?: string;
+            /** @description In the library listing: the file of the approved draft the clip was made from, the clean copy to download; null when the campaign did not review drafts */
+            downloadUrl?: string | null;
+            /** @description In the library listing: what the organization may do with the clip under the campaign's `config.rights`; null when the campaign asks for nothing */
+            rights?: {
+                organicRepost: boolean;
+                paidAds: boolean;
+                /** @description When the rights end; null: for as long as the clip is online */
+                until: string | null;
+                expired: boolean;
+                /** @description Whether the creator has given the ad code (the code itself is `adCode`) */
+                adCode: boolean;
+            } | null;
         };
         PublicationDetail: {
             /** Format: uuid */
@@ -4265,6 +4310,13 @@ export interface components {
             verifiedAt: string | null;
             lastSyncedAt: string | null;
             syncError: string | null;
+            /** @description Which of the brief's angles the clip takes, when the creator said */
+            angle: string | null;
+            /** @description The creator's authorization to run the clip as a paid ad (a TikTok Spark Ads code, a Meta partnership ad code), in a campaign whose `config.rights.paidAds` is on */
+            adCode: string | null;
+            adCodeAt: string | null;
+            /** @description The earlier publication this is the same video as (by the same creator on another account, or by another creator in the campaign). The first post of a video counts; a later one waits in `pending_verification` with a `duplicate_clip` fraud alert until a reviewer decides. Detected where the platform publishes pictures of the video (YouTube) */
+            duplicateOfId: string | null;
             campaignName: string;
             currency: string;
             history: {
@@ -4574,6 +4626,11 @@ export interface components {
                 countries?: {
                     [key: string]: number;
                 };
+                /**
+                 * @description Present when the figures were read from that platform's own analytics of the creator's connected account; absent: stated by the creator
+                 * @constant
+                 */
+                verified?: "youtube";
                 /**
                  * @description The largest age group
                  * @enum {string}
@@ -5206,6 +5263,8 @@ export interface components {
             suspendedAt: string | null;
             /** Format: date-time */
             createdAt: string;
+            /** @description Whether the organization has saved its own Anthropic API key (organization.ai_key.set); the key itself is never returned */
+            aiKeySet: boolean;
             /** @enum {string} */
             role: "owner" | "admin" | "campaign_manager" | "recruiter" | "analyst" | "finance" | "viewer";
             /** @description From public reviews by creators; null without any */
@@ -5262,6 +5321,11 @@ export interface components {
                 countries?: {
                     [key: string]: number;
                 };
+                /**
+                 * @description Present when the figures were read from that platform's own analytics of the creator's connected account; absent: stated by the creator
+                 * @constant
+                 */
+                verified?: "youtube";
                 /**
                  * @description The largest age group
                  * @enum {string}
@@ -5759,6 +5823,21 @@ export interface components {
                  * @description One of the organization's ambassador campaigns: creators who join this clipping campaign are entered in it too, so they earn per view and per referred customer. They get their referral link in that campaign
                  */
                 referralCampaignId?: string;
+                /** @description What the business may do with the clips beyond the creator's own post. Creators see it before they join; joining accepts it. Absent: nothing beyond the post itself */
+                rights?: {
+                    /**
+                     * @description The business may repost the clip on its own channels, crediting the creator
+                     * @default false
+                     */
+                    organicRepost: boolean;
+                    /**
+                     * @description The business may run the clip as a paid ad. The creator is then asked for an ad code for each verified clip (a TikTok Spark Ads code, a Meta partnership ad code): creator.publications.ad_code.set
+                     * @default false
+                     */
+                    paidAds: boolean;
+                    /** @description How long the rights last, counted from the day the clip is submitted; absent: for as long as the clip is online */
+                    durationDays?: number;
+                };
                 /** @description A clip must stay online this many days after it is submitted; one taken down sooner loses what it earned. Keep holdDays at least as long, so the earnings are still on hold then */
                 keepUpDays?: number;
                 /** @description Views count for this many days after a clip is submitted; later views earn nothing. Absent: views count while the campaign runs */
@@ -6093,6 +6172,11 @@ export interface components {
                 checkedAt: string;
                 ok: boolean;
                 problems: string[];
+                /**
+                 * @description The video itself, where the platform publishes pictures of it (YouTube): `match` when those pictures are moments of the approved draft, `differ` when they are not (a problem), `unread` when the draft is a link to a page and not a video file; absent where the platform gives no pictures
+                 * @enum {string}
+                 */
+                frames?: "match" | "differ" | "unread";
             } | null;
             /** Format: date-time */
             submittedAt: string;
@@ -6139,8 +6223,23 @@ export interface components {
             verifiedAt: string | null;
             lastSyncedAt: string | null;
             syncError: string | null;
+            angle: string | null;
+            adCode: string | null;
+            adCodeAt: string | null;
+            /** @description Set when this is the same video as an earlier publication: it then waits for the brand's review and earns nothing meanwhile */
+            duplicateOfId: string | null;
             campaignName: string;
             currency: string;
+            /** @description What the business may do with the clip beyond the creator's own post (the campaign's `config.rights`); null when the campaign asks for nothing */
+            rights: {
+                organicRepost: boolean;
+                paidAds: boolean;
+                /** @description When the rights end; null: for as long as the clip is online */
+                until: string | null;
+                expired: boolean;
+                /** @description Whether the creator has given the ad code */
+                adCode: boolean;
+            } | null;
             /** @description View counts over time, oldest first */
             history: {
                 value: number;
@@ -6151,34 +6250,6 @@ export interface components {
                 /** Format: date-time */
                 collectedAt: string;
             }[];
-        };
-        CreatorPublicationRow: {
-            /** Format: uuid */
-            id: string;
-            /** Format: uuid */
-            participationId: string;
-            /** Format: uuid */
-            campaignId: string;
-            /** Format: uuid */
-            creatorId: string;
-            socialAccountId: string | null;
-            /** @enum {string} */
-            platform: "tiktok" | "instagram" | "youtube" | "facebook" | "x";
-            url: string;
-            normalizedUrl: string;
-            description: string | null;
-            evidenceUrl: string | null;
-            /** @enum {string} */
-            status: "submitted" | "pending_verification" | "verified" | "rejected" | "restricted" | "removed" | "unavailable";
-            reviewNote: string | null;
-            views: number;
-            /** @description Gross amount this publication has put into the earnings ledger so far */
-            settledCents: number;
-            /** Format: date-time */
-            submittedAt: string;
-            verifiedAt: string | null;
-            lastSyncedAt: string | null;
-            syncError: string | null;
         };
         CreatorOverview: {
             /** @description Integer cents */
@@ -6729,6 +6800,21 @@ export interface components {
                  * @description One of the organization's ambassador campaigns: creators who join this clipping campaign are entered in it too, so they earn per view and per referred customer. They get their referral link in that campaign
                  */
                 referralCampaignId?: string;
+                /** @description What the business may do with the clips beyond the creator's own post. Creators see it before they join; joining accepts it. Absent: nothing beyond the post itself */
+                rights?: {
+                    /**
+                     * @description The business may repost the clip on its own channels, crediting the creator
+                     * @default false
+                     */
+                    organicRepost: boolean;
+                    /**
+                     * @description The business may run the clip as a paid ad. The creator is then asked for an ad code for each verified clip (a TikTok Spark Ads code, a Meta partnership ad code): creator.publications.ad_code.set
+                     * @default false
+                     */
+                    paidAds: boolean;
+                    /** @description How long the rights last, counted from the day the clip is submitted; absent: for as long as the clip is online */
+                    durationDays?: number;
+                };
                 /** @description A clip must stay online this many days after it is submitted; one taken down sooner loses what it earned. Keep holdDays at least as long, so the earnings are still on hold then */
                 keepUpDays?: number;
                 /** @description Views count for this many days after a clip is submitted; later views earn nothing. Absent: views count while the campaign runs */
@@ -6921,6 +7007,11 @@ export interface components {
                 countries?: {
                     [key: string]: number;
                 };
+                /**
+                 * @description Present when the figures were read from that platform's own analytics of the creator's connected account; absent: stated by the creator
+                 * @constant
+                 */
+                verified?: "youtube";
                 /**
                  * @description The largest age group
                  * @enum {string}
@@ -7495,6 +7586,21 @@ export interface operations {
                          * @description One of the organization's ambassador campaigns: creators who join this clipping campaign are entered in it too, so they earn per view and per referred customer. They get their referral link in that campaign
                          */
                         referralCampaignId?: string;
+                        /** @description What the business may do with the clips beyond the creator's own post. Creators see it before they join; joining accepts it. Absent: nothing beyond the post itself */
+                        rights?: {
+                            /**
+                             * @description The business may repost the clip on its own channels, crediting the creator
+                             * @default false
+                             */
+                            organicRepost?: boolean;
+                            /**
+                             * @description The business may run the clip as a paid ad. The creator is then asked for an ad code for each verified clip (a TikTok Spark Ads code, a Meta partnership ad code): creator.publications.ad_code.set
+                             * @default false
+                             */
+                            paidAds?: boolean;
+                            /** @description How long the rights last, counted from the day the clip is submitted; absent: for as long as the clip is online */
+                            durationDays?: number;
+                        };
                         /** @description A clip must stay online this many days after it is submitted; one taken down sooner loses what it earned. Keep holdDays at least as long, so the earnings are still on hold then */
                         keepUpDays?: number;
                         /** @description Views count for this many days after a clip is submitted; later views earn nothing. Absent: views count while the campaign runs */
@@ -7972,6 +8078,21 @@ export interface operations {
                          * @description One of the organization's ambassador campaigns: creators who join this clipping campaign are entered in it too, so they earn per view and per referred customer. They get their referral link in that campaign
                          */
                         referralCampaignId?: string;
+                        /** @description What the business may do with the clips beyond the creator's own post. Creators see it before they join; joining accepts it. Absent: nothing beyond the post itself */
+                        rights?: {
+                            /**
+                             * @description The business may repost the clip on its own channels, crediting the creator
+                             * @default false
+                             */
+                            organicRepost?: boolean;
+                            /**
+                             * @description The business may run the clip as a paid ad. The creator is then asked for an ad code for each verified clip (a TikTok Spark Ads code, a Meta partnership ad code): creator.publications.ad_code.set
+                             * @default false
+                             */
+                            paidAds?: boolean;
+                            /** @description How long the rights last, counted from the day the clip is submitted; absent: for as long as the clip is online */
+                            durationDays?: number;
+                        };
                         /** @description A clip must stay online this many days after it is submitted; one taken down sooner loses what it earned. Keep holdDays at least as long, so the earnings are still on hold then */
                         keepUpDays?: number;
                         /** @description Views count for this many days after a clip is submitted; later views earn nothing. Absent: views count while the campaign runs */
@@ -9232,6 +9353,15 @@ export interface operations {
                         limit?: number;
                     } | {
                         /** @constant */
+                        kind: "handles";
+                        handles: {
+                            /** @enum {string} */
+                            platform: "tiktok" | "instagram" | "youtube" | "facebook" | "x";
+                            /** @description @handle, handle or the profile's address */
+                            handle: string;
+                        }[];
+                    } | {
+                        /** @constant */
                         kind: "open";
                     };
                     /** @description A personal note in the invitation. {name}, {username}, {campaign} and {brand} are filled in for each creator */
@@ -9591,6 +9721,8 @@ export interface operations {
                 campaignId?: string;
                 status?: "submitted" | "pending_verification" | "verified" | "rejected" | "restricted" | "removed" | "unavailable";
                 platform?: "tiktok" | "instagram" | "youtube" | "facebook" | "x";
+                creatorId?: string;
+                angle?: string;
                 minViews?: number;
                 sort?: "newest" | "views";
             };
@@ -9651,7 +9783,40 @@ export interface operations {
                 };
                 content: {
                     "application/json": {
-                        data: components["schemas"]["Publication"];
+                        data: {
+                            /** Format: uuid */
+                            id: string;
+                            /** Format: uuid */
+                            participationId: string;
+                            /** Format: uuid */
+                            campaignId: string;
+                            /** Format: uuid */
+                            creatorId: string;
+                            socialAccountId: string | null;
+                            /** @enum {string} */
+                            platform: "tiktok" | "instagram" | "youtube" | "facebook" | "x";
+                            url: string;
+                            normalizedUrl: string;
+                            description: string | null;
+                            evidenceUrl: string | null;
+                            /** @enum {string} */
+                            status: "submitted" | "pending_verification" | "verified" | "rejected" | "restricted" | "removed" | "unavailable";
+                            reviewNote: string | null;
+                            views: number;
+                            settledCents: number;
+                            /** Format: date-time */
+                            submittedAt: string;
+                            verifiedAt: string | null;
+                            lastSyncedAt: string | null;
+                            syncError: string | null;
+                            /** @description Which of the brief's angles the clip takes, when the creator said */
+                            angle: string | null;
+                            /** @description The creator's authorization to run the clip as a paid ad (a TikTok Spark Ads code, a Meta partnership ad code), in a campaign whose `config.rights.paidAds` is on */
+                            adCode: string | null;
+                            adCodeAt: string | null;
+                            /** @description The earlier publication this is the same video as (by the same creator on another account, or by another creator in the campaign). The first post of a video counts; a later one waits in `pending_verification` with a `duplicate_clip` fraud alert until a reviewer decides. Detected where the platform publishes pictures of the video (YouTube) */
+                            duplicateOfId: string | null;
+                        };
                     };
                 };
             };
@@ -11561,7 +11726,40 @@ export interface operations {
                 };
                 content: {
                     "application/json": {
-                        data: components["schemas"]["Publication"];
+                        data: {
+                            /** Format: uuid */
+                            id: string;
+                            /** Format: uuid */
+                            participationId: string;
+                            /** Format: uuid */
+                            campaignId: string;
+                            /** Format: uuid */
+                            creatorId: string;
+                            socialAccountId: string | null;
+                            /** @enum {string} */
+                            platform: "tiktok" | "instagram" | "youtube" | "facebook" | "x";
+                            url: string;
+                            normalizedUrl: string;
+                            description: string | null;
+                            evidenceUrl: string | null;
+                            /** @enum {string} */
+                            status: "submitted" | "pending_verification" | "verified" | "rejected" | "restricted" | "removed" | "unavailable";
+                            reviewNote: string | null;
+                            views: number;
+                            settledCents: number;
+                            /** Format: date-time */
+                            submittedAt: string;
+                            verifiedAt: string | null;
+                            lastSyncedAt: string | null;
+                            syncError: string | null;
+                            /** @description Which of the brief's angles the clip takes, when the creator said */
+                            angle: string | null;
+                            /** @description The creator's authorization to run the clip as a paid ad (a TikTok Spark Ads code, a Meta partnership ad code), in a campaign whose `config.rights.paidAds` is on */
+                            adCode: string | null;
+                            adCodeAt: string | null;
+                            /** @description The earlier publication this is the same video as (by the same creator on another account, or by another creator in the campaign). The first post of a video counts; a later one waits in `pending_verification` with a `duplicate_clip` fraud alert until a reviewer decides. Detected where the platform publishes pictures of the video (YouTube) */
+                            duplicateOfId: string | null;
+                        };
                     };
                 };
             };
@@ -11600,7 +11798,40 @@ export interface operations {
                 };
                 content: {
                     "application/json": {
-                        data: components["schemas"]["Publication"];
+                        data: {
+                            /** Format: uuid */
+                            id: string;
+                            /** Format: uuid */
+                            participationId: string;
+                            /** Format: uuid */
+                            campaignId: string;
+                            /** Format: uuid */
+                            creatorId: string;
+                            socialAccountId: string | null;
+                            /** @enum {string} */
+                            platform: "tiktok" | "instagram" | "youtube" | "facebook" | "x";
+                            url: string;
+                            normalizedUrl: string;
+                            description: string | null;
+                            evidenceUrl: string | null;
+                            /** @enum {string} */
+                            status: "submitted" | "pending_verification" | "verified" | "rejected" | "restricted" | "removed" | "unavailable";
+                            reviewNote: string | null;
+                            views: number;
+                            settledCents: number;
+                            /** Format: date-time */
+                            submittedAt: string;
+                            verifiedAt: string | null;
+                            lastSyncedAt: string | null;
+                            syncError: string | null;
+                            /** @description Which of the brief's angles the clip takes, when the creator said */
+                            angle: string | null;
+                            /** @description The creator's authorization to run the clip as a paid ad (a TikTok Spark Ads code, a Meta partnership ad code), in a campaign whose `config.rights.paidAds` is on */
+                            adCode: string | null;
+                            adCodeAt: string | null;
+                            /** @description The earlier publication this is the same video as (by the same creator on another account, or by another creator in the campaign). The first post of a video counts; a later one waits in `pending_verification` with a `duplicate_clip` fraud alert until a reviewer decides. Detected where the platform publishes pictures of the video (YouTube) */
+                            duplicateOfId: string | null;
+                        };
                     };
                 };
             };
@@ -12890,6 +13121,77 @@ export interface operations {
                 content: {
                     "application/json": {
                         data: components["schemas"]["CampaignDefaults"];
+                    };
+                };
+            };
+            429: components["responses"]["Error"];
+            default: components["responses"]["Error"];
+        };
+    };
+    "organization.ai_key.set": {
+        parameters: {
+            query?: never;
+            header?: {
+                /** @description Any unique string. Repeating the call with the same key and input within 24 hours returns the first result (with `Idempotency-Replayed: true`) instead of acting again; the same key with a different input is a 409. */
+                "Idempotency-Key"?: components["parameters"]["IdempotencyKey"];
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": {
+                    /** @description An Anthropic API key (sk-ant-...), from console.anthropic.com */
+                    apiKey: string;
+                };
+            };
+        };
+        responses: {
+            /** @description Success */
+            200: {
+                headers: {
+                    "RateLimit-Limit": components["headers"]["RateLimit-Limit"];
+                    "RateLimit-Remaining": components["headers"]["RateLimit-Remaining"];
+                    "RateLimit-Reset": components["headers"]["RateLimit-Reset"];
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        data: {
+                            configured: boolean;
+                        };
+                    };
+                };
+            };
+            429: components["responses"]["Error"];
+            default: components["responses"]["Error"];
+        };
+    };
+    "organization.ai_key.remove": {
+        parameters: {
+            query?: never;
+            header?: {
+                /** @description Any unique string. Repeating the call with the same key and input within 24 hours returns the first result (with `Idempotency-Replayed: true`) instead of acting again; the same key with a different input is a 409. */
+                "Idempotency-Key"?: components["parameters"]["IdempotencyKey"];
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Success */
+            200: {
+                headers: {
+                    "RateLimit-Limit": components["headers"]["RateLimit-Limit"];
+                    "RateLimit-Remaining": components["headers"]["RateLimit-Remaining"];
+                    "RateLimit-Reset": components["headers"]["RateLimit-Reset"];
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        data: {
+                            configured: boolean;
+                        };
                     };
                 };
             };
@@ -14680,6 +14982,8 @@ export interface operations {
                      * @description A link that supports the submission, such as an analytics screenshot
                      */
                     evidenceUrl?: string;
+                    /** @description Which of the brief's `angles` the clip takes; must be one of them when the brief lists any */
+                    angle?: string;
                     /**
                      * Format: uuid
                      * @description The approved draft this clip was made from. Required when the campaign approves every publication first, or the creator's first one (422 says so)
@@ -14699,7 +15003,39 @@ export interface operations {
                 };
                 content: {
                     "application/json": {
-                        data: components["schemas"]["CreatorPublicationRow"];
+                        data: {
+                            /** Format: uuid */
+                            id: string;
+                            /** Format: uuid */
+                            participationId: string;
+                            /** Format: uuid */
+                            campaignId: string;
+                            /** Format: uuid */
+                            creatorId: string;
+                            socialAccountId: string | null;
+                            /** @enum {string} */
+                            platform: "tiktok" | "instagram" | "youtube" | "facebook" | "x";
+                            url: string;
+                            normalizedUrl: string;
+                            description: string | null;
+                            evidenceUrl: string | null;
+                            /** @enum {string} */
+                            status: "submitted" | "pending_verification" | "verified" | "rejected" | "restricted" | "removed" | "unavailable";
+                            reviewNote: string | null;
+                            views: number;
+                            /** @description Gross amount this publication has put into the earnings ledger so far */
+                            settledCents: number;
+                            /** Format: date-time */
+                            submittedAt: string;
+                            verifiedAt: string | null;
+                            lastSyncedAt: string | null;
+                            syncError: string | null;
+                            angle: string | null;
+                            adCode: string | null;
+                            adCodeAt: string | null;
+                            /** @description Set when this is the same video as an earlier publication: it then waits for the brand's review and earns nothing meanwhile */
+                            duplicateOfId: string | null;
+                        };
                     };
                 };
             };
@@ -14768,7 +15104,110 @@ export interface operations {
                 };
                 content: {
                     "application/json": {
-                        data: components["schemas"]["CreatorPublicationRow"];
+                        data: {
+                            /** Format: uuid */
+                            id: string;
+                            /** Format: uuid */
+                            participationId: string;
+                            /** Format: uuid */
+                            campaignId: string;
+                            /** Format: uuid */
+                            creatorId: string;
+                            socialAccountId: string | null;
+                            /** @enum {string} */
+                            platform: "tiktok" | "instagram" | "youtube" | "facebook" | "x";
+                            url: string;
+                            normalizedUrl: string;
+                            description: string | null;
+                            evidenceUrl: string | null;
+                            /** @enum {string} */
+                            status: "submitted" | "pending_verification" | "verified" | "rejected" | "restricted" | "removed" | "unavailable";
+                            reviewNote: string | null;
+                            views: number;
+                            /** @description Gross amount this publication has put into the earnings ledger so far */
+                            settledCents: number;
+                            /** Format: date-time */
+                            submittedAt: string;
+                            verifiedAt: string | null;
+                            lastSyncedAt: string | null;
+                            syncError: string | null;
+                            angle: string | null;
+                            adCode: string | null;
+                            adCodeAt: string | null;
+                            /** @description Set when this is the same video as an earlier publication: it then waits for the brand's review and earns nothing meanwhile */
+                            duplicateOfId: string | null;
+                        };
+                    };
+                };
+            };
+            429: components["responses"]["Error"];
+            default: components["responses"]["Error"];
+        };
+    };
+    "creator.publications.ad_code.set": {
+        parameters: {
+            query?: never;
+            header?: {
+                /** @description Any unique string. Repeating the call with the same key and input within 24 hours returns the first result (with `Idempotency-Replayed: true`) instead of acting again; the same key with a different input is a 409. */
+                "Idempotency-Key"?: components["parameters"]["IdempotencyKey"];
+            };
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": {
+                    /** @description The code exactly as the platform shows it; null withdraws it */
+                    code: string | null;
+                };
+            };
+        };
+        responses: {
+            /** @description Success */
+            200: {
+                headers: {
+                    "RateLimit-Limit": components["headers"]["RateLimit-Limit"];
+                    "RateLimit-Remaining": components["headers"]["RateLimit-Remaining"];
+                    "RateLimit-Reset": components["headers"]["RateLimit-Reset"];
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        data: {
+                            /** Format: uuid */
+                            id: string;
+                            /** Format: uuid */
+                            participationId: string;
+                            /** Format: uuid */
+                            campaignId: string;
+                            /** Format: uuid */
+                            creatorId: string;
+                            socialAccountId: string | null;
+                            /** @enum {string} */
+                            platform: "tiktok" | "instagram" | "youtube" | "facebook" | "x";
+                            url: string;
+                            normalizedUrl: string;
+                            description: string | null;
+                            evidenceUrl: string | null;
+                            /** @enum {string} */
+                            status: "submitted" | "pending_verification" | "verified" | "rejected" | "restricted" | "removed" | "unavailable";
+                            reviewNote: string | null;
+                            views: number;
+                            /** @description Gross amount this publication has put into the earnings ledger so far */
+                            settledCents: number;
+                            /** Format: date-time */
+                            submittedAt: string;
+                            verifiedAt: string | null;
+                            lastSyncedAt: string | null;
+                            syncError: string | null;
+                            angle: string | null;
+                            adCode: string | null;
+                            adCodeAt: string | null;
+                            /** @description Set when this is the same video as an earlier publication: it then waits for the brand's review and earns nothing meanwhile */
+                            duplicateOfId: string | null;
+                        };
                     };
                 };
             };

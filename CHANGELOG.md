@@ -3,6 +3,19 @@
 All three packages are released together under one version. Format: [Keep a Changelog](https://keepachangelog.com);
 versions follow [semver](https://semver.org).
 
+## 0.1.5 - 2026-12-13
+
+Generated from the current API document (237 operations).
+
+### Added
+
+- AI on the organization's own Anthropic key: `organization.ai_key.set`, `organization.ai_key.remove`; `aiKeySet` on the organization.
+- Usage rights (`config.rights`) and ad codes: `creator.publications.ad_code.set`; `adCode` and `angle` on publications.
+- Clip library fields on `publications.list`: `rights`, `downloadUrl`, `currency`; filters `creatorId` and `angle`.
+- Invitations by social handle: `target.kind: "handles"`.
+- `duplicateOfId` on publications and `postMatch.frames` on drafts: the video itself is compared where the platform publishes pictures of it.
+- `verified` on a creator's audience figures when they were read from a connected channel.
+
 ## 0.1.4 - 2026-12-13
 
 Generated from the current API document (234 operations).

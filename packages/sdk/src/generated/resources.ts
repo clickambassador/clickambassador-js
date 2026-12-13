@@ -339,7 +339,7 @@ export interface Resources {
     /**
      * List a campaign's invitations
      *
-     * Invitations sent for one campaign: to creators, to email addresses, and open links, with their status. `token` is the secret part of the invitation link. Reads only.
+     * Invitations sent for one campaign: to creators, to email addresses, to social handles (`platform` and `handle`), and open links, with their status. `token` is the secret part of the invitation link (https://clickambassador.com/invite/{token}). Reads only.
      *
      * `GET /api/v1/invitations` · business token, scope invitations:read
      */
@@ -1196,6 +1196,24 @@ export interface Resources {
        */
       update: Method<"organization.campaign_defaults.update">;
     };
+    aiKey: {
+      /**
+       * Save the organization's own Anthropic API key
+       *
+       * AI features run on the organization's own Anthropic key, never on one of ours: with a key saved, a creator's draft is also read for prohibited claims made in other words, and Anthropic bills the key's owner for those few calls. Without a key the drafts are still checked word for word. The key is checked with Anthropic first (a wrong one is refused with `invalid`), stored encrypted, replaces any earlier key and is never returned: organization.get only says `aiKeySet`. Needs a member who manages the organization.
+       *
+       * `PUT /api/v1/organization/ai-key` · business token, scope organization:write
+       */
+      set: Method<"organization.ai_key.set">;
+      /**
+       * Remove the organization's Anthropic API key
+       *
+       * Deletes the stored key. From then on drafts are checked for prohibited claims word for word only, and nothing more is billed to the key. Checks already made stay on their drafts.
+       *
+       * `DELETE /api/v1/organization/ai-key` · business token, scope organization:write · destructive
+       */
+      remove: Method<"organization.ai_key.remove">;
+    };
   };
   brands: {
     /**
@@ -1641,6 +1659,16 @@ export interface Resources {
        * `PATCH /api/v1/creator/publications/{id}` · creator token, scope content:write
        */
       update: Method<"creator.publications.update">;
+      adCode: {
+        /**
+         * Give the brand the ad code of a clip, or withdraw it
+         *
+         * In a campaign whose rights include paid ads (`rights.paidAds` on the publication), the brand needs the creator's authorization to run each clip as an ad: on TikTok the Spark Ads code (the clip's Ad settings, Generate code), on Instagram and Facebook the partnership ad code. Send it as `code`; send null to withdraw it. The brand reads it on the publication. Refused (422) where the campaign does not run ads. Moves no money.
+         *
+         * `PUT /api/v1/creator/publications/{id}/ad-code` · creator token, scope content:write
+         */
+        set: Method<"creator.publications.ad_code.set">;
+      };
     };
     analytics: {
       overview: {
