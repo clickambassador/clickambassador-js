@@ -29,7 +29,7 @@ Each release is also attached to its [GitHub Release](https://github.com/clickam
 as tarballs with a build-provenance attestation, installable without the registry:
 
 ```sh
-npm install https://github.com/clickambassador/clickambassador-js/releases/download/v0.1.0/clickambassador-sdk-0.1.0.tgz
+npm install https://github.com/clickambassador/clickambassador-js/releases/download/v0.1.1/clickambassador-sdk-0.1.1.tgz
 ```
 
 ## Quickstart for a business (60 seconds)
@@ -115,6 +115,9 @@ The public marketplace needs no token at all: `await new ClickAmbassador().publi
 and calls the business operations; a personal creator token (`ca_cre_...`) acts as one creator. The client reads
 `CLICKAMBASSADOR_API_KEY` (the constructor argument wins) and `CLICKAMBASSADOR_BASE_URL` (default
 `https://clickambassador.com`). Each operation names the scope it needs; `x:write` includes `x:read`.
+An account token (`ca_acc_...`) acts as its user in every organization they belong to and can create organizations
+(`ca.organizations.create`); name the one to act in with `organizationId` (or `CLICKAMBASSADOR_ORGANIZATION_ID`, CLI
+`--org`), sent as `X-Organization-Id`.
 `startDeviceLogin` / `pollDeviceLogin` get a token by device login (what `ca login` does).
 
 **Errors.** The API answers `{ "error": { "code", "message", "details"? } }`. The SDK throws one class per code, each
@@ -181,7 +184,7 @@ packs the three tarballs, attests their provenance, attaches them to a GitHub Re
 `--provenance`, in dependency order. Verify a tarball with:
 
 ```sh
-gh attestation verify clickambassador-sdk-0.1.0.tgz --repo clickambassador/clickambassador-js
+gh attestation verify clickambassador-sdk-0.1.1.tgz --repo clickambassador/clickambassador-js
 ```
 
 Publishing uses the organization secret `NPM_TOKEN`. When neither it nor trusted publishing is set up, the publish

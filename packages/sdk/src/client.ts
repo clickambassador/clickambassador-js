@@ -32,8 +32,10 @@ export const OPERATIONS = Object.fromEntries(
 ) as Record<OperationId, OperationDescriptor & { id: OperationId }>;
 
 export interface ClientOptions {
-  /** An organization token (`ca_org_...`) or a creator token (`ca_cre_...`). Default: `CLICKAMBASSADOR_API_KEY`. */
+  /** An organization token (`ca_org_...`), a creator token (`ca_cre_...`) or an account token (`ca_acc_...`). Default: `CLICKAMBASSADOR_API_KEY`. */
   apiKey?: string;
+  /** With an account token: the organization to act in, sent as `X-Organization-Id`. Default: `CLICKAMBASSADOR_ORGANIZATION_ID`. */
+  organizationId?: string;
   /** Default: `CLICKAMBASSADOR_BASE_URL`, then https://clickambassador.com. */
   baseUrl?: string;
   /** Milliseconds one attempt may take. Default 30000. */
@@ -96,11 +98,13 @@ export class ClickAmbassador {
   readonly timeoutMs: number;
   readonly maxRetries: number;
   readonly #apiKey: string | undefined;
+  readonly #organizationId: string | undefined;
   readonly #fetch: typeof fetch;
   readonly #userAgent: string;
 
   constructor(options: ClientOptions = {}) {
     this.#apiKey = options.apiKey ?? env("CLICKAMBASSADOR_API_KEY");
+    this.#organizationId = options.organizationId ?? env("CLICKAMBASSADOR_ORGANIZATION_ID");
     this.baseUrl = (options.baseUrl ?? env("CLICKAMBASSADOR_BASE_URL") ?? DEFAULT_BASE_URL).replace(/\/+$/, "");
     this.timeoutMs = options.timeoutMs ?? 30_000;
     this.maxRetries = options.maxRetries ?? 2;
@@ -201,6 +205,7 @@ export class ClickAmbassador {
     const headers = new Headers({ accept: "application/json" });
     const apiKey = options.apiKey ?? this.#apiKey;
     if (apiKey && !op.public) headers.set("authorization", `Bearer ${apiKey}`);
+    if (this.#organizationId && !op.public) headers.set("x-organization-id", this.#organizationId);
     if (body !== undefined) headers.set("content-type", "application/json");
     if (mutating) headers.set("idempotency-key", options.idempotencyKey ?? crypto.randomUUID());
     if (typeof document === "undefined") headers.set("user-agent", this.#userAgent); // browsers set their own

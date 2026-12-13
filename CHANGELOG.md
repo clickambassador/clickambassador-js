@@ -3,6 +3,16 @@
 All three packages are released together under one version. Format: [Keep a Changelog](https://keepachangelog.com);
 versions follow [semver](https://semver.org).
 
+## 0.1.1 - 2026-12-12
+
+Generated from the current API document (208 operations).
+
+### Added
+
+- Account tokens (`ca_acc_...`): `organizations.list`, `organizations.create`, and the organization to act in as
+  `organizationId` in the SDK, `--org` in the CLI, or `CLICKAMBASSADOR_ORGANIZATION_ID` for all three packages.
+- `ca login --help` lists the login options.
+
 ## 0.1.0 - 2026-12-12
 
 First release. Generated from API document 1.0.0 (206 operations).

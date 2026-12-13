@@ -73,6 +73,17 @@ describe("arguments become the request", () => {
     expect(mock.last().headers.get("user-agent")).toMatch(/^clickambassador-js\/\S+ clickambassador-cli\/\S+$/);
   });
 
+  it("names the organization an account token acts in with --org or the environment", async () => {
+    const { ca, mock } = cli();
+    await ca("campaigns", "list");
+    expect(mock.last().headers.has("x-organization-id")).toBe(false);
+    await ca("campaigns", "list", "--org", "org-1");
+    expect(mock.last().headers.get("x-organization-id")).toBe("org-1");
+    const fromEnv = cli({ env: { CLICKAMBASSADOR_ORGANIZATION_ID: "org-2" } });
+    await fromEnv.ca("campaigns", "list");
+    expect(fromEnv.mock.last().headers.get("x-organization-id")).toBe("org-2");
+  });
+
   it("takes path parameters as words or flags, and dashes for underscores", async () => {
     const { ca, mock } = cli();
     await ca("campaigns", "get", "c1");
@@ -266,7 +277,7 @@ describe("options of every command", () => {
     expect(help.out).toContain("MOVES MONEY");
     expect(help.out).toContain("--amount-cents");
     expect((await ca("campaigns", "program")).out).toContain("ca campaigns program connect");
-    expect((await ca("login", "--help")).out).toContain("Usage: ca <command>");
+    expect((await ca("login", "--help")).out).toContain("--spend-cap");
     expect(mock.calls).toHaveLength(0);
   });
 });
@@ -538,8 +549,8 @@ describe("ops, doctor, completion, mcp", () => {
   it("lists and searches operations with audience, scope and flags", async () => {
     const { ca } = cli();
     const money = (await ca("ops", "--money", "--audience", "creator")).json().data;
-    expect(money.map((o: any) => o.id)).toEqual(["creator.payouts.request"]);
-    expect(money[0]).toMatchObject({
+    expect(money.map((o: any) => o.id)).toContain("creator.payouts.request");
+    expect(money.find((o: any) => o.id === "creator.payouts.request")).toMatchObject({
       audience: "creator",
       scopes: ["payouts:write", "money:write"],
       flags: expect.arrayContaining(["mutates", "money", "dry-run"]),

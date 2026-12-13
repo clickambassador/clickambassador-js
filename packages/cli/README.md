@@ -60,6 +60,9 @@ person approving sets the cap, and a money-moving token approved without a cap t
 
 `CLICKAMBASSADOR_API_KEY` is used when set and no `--profile` is named.
 
+With an account token (`ca_acc_...`), `ca organizations list` and `ca organizations create --name "Acme"` work as they
+are; every other command names the organization with `--org <id>` or `CLICKAMBASSADOR_ORGANIZATION_ID`.
+
 ## Campaigns as code
 
 ```yaml

@@ -113,10 +113,12 @@ Options for every command:
   --data <json|@file|->    the input as JSON; flags override its fields
   --yes, -y                do not ask before a destructive or money-moving call
   --csv                    ask for CSV where the operation offers it
+  --org <id>               with an account token (ca_acc_...): the organization to act in
   --base-url <url>         default https://clickambassador.com
   --quiet, -q              no notes on stderr
 
-Environment: CLICKAMBASSADOR_API_KEY, CLICKAMBASSADOR_BASE_URL, CLICKAMBASSADOR_PROFILE, CLICKAMBASSADOR_CONFIG_DIR.
+Environment: CLICKAMBASSADOR_API_KEY, CLICKAMBASSADOR_ORGANIZATION_ID, CLICKAMBASSADOR_BASE_URL, CLICKAMBASSADOR_PROFILE,
+             CLICKAMBASSADOR_CONFIG_DIR.
 Exit codes: 0 ok, 1 internal, 2 usage, 3 unauthorized, 4 forbidden, 5 not found, 6 invalid, 7 conflict,
             8 rate limited, 9 unsupported, 10 network, 11 confirmation needed.
 Docs: https://clickambassador.com/developers`;
@@ -162,7 +164,8 @@ export async function run(argv: readonly string[], io: Io): Promise<number> {
     const [command, ...more] = words;
 
     if (on(globals, "version")) io.stdout(CLI_VERSION);
-    else if (!command || command === "help" || (on(globals, "help") && command in COMMANDS)) io.stdout(HELP);
+    else if (!command || command === "help" || (on(globals, "help") && command in COMMANDS && command !== "login")) io.stdout(HELP);
+    else if (command === "login" && on(globals, "help")) io.stdout(LOGIN_HELP);
     else if (command === "login") await login(ctx, tail);
     else if (command === "logout") logout(ctx);
     else if (command === "whoami") emit(ctx, await client(ctx).ca.me.get());
@@ -252,6 +255,7 @@ function client(ctx: Context) {
   const apiKey = fromEnv ?? profile?.apiKey;
   const ca = new ClickAmbassador({
     apiKey: apiKey ?? "",
+    organizationId: value(globals, "org") ?? (io.env.CLICKAMBASSADOR_ORGANIZATION_ID || undefined),
     baseUrl: value(globals, "base-url") ?? (io.env.CLICKAMBASSADOR_BASE_URL || profile?.baseUrl || "https://clickambassador.com"),
     fetch: io.fetch,
     userAgent: `clickambassador-cli/${CLI_VERSION}`,
@@ -569,6 +573,16 @@ async function ops(ctx: Context, words: string[], tail: string[]): Promise<void>
 }
 
 // ── Sign-in ──────────────────────────────────────────────────────────────────
+
+const LOGIN_HELP = `ca login: approve this device in the browser and store the token as a profile.
+
+  --audience business|creator   who the token acts for (default business)
+  --scopes <a,b>                ask for these scopes only
+  --read-only                   ask for read scopes only
+  --spend-cap <cents>           refuse the login unless a daily spending cap of at most this is set
+  --name <text>                 the token's name on the Developers page
+  --no-browser                  print the link instead of opening it
+  --profile <name>              store under this profile (default: default)`;
 
 async function login(ctx: Context, tail: string[]): Promise<void> {
   const { io, globals } = ctx;

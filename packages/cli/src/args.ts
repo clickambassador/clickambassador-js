@@ -8,6 +8,7 @@ export const camel = (name: string) => name.replace(/[-_](\w)/g, (_, c: string) 
 export const GLOBAL_FLAGS: Record<string, boolean> = {
   profile: false,
   "base-url": false,
+  org: false,
   json: true,
   table: true,
   jq: false,

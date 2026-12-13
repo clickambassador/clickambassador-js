@@ -20,6 +20,30 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/organizations": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * The organizations an account token can act in
+         * @description Account tokens only. Every organization the token's user belongs to, with their role there. Send an organization's `id` as the header `X-Organization-Id` to call business operations inside it.
+         */
+        get: operations["organizations.list"];
+        put?: never;
+        /**
+         * Create an organization with its first brand
+         * @description Account tokens only. Creates a company with the token's user as owner and its first brand, as the dashboard's onboarding does. Then send the new `id` as `X-Organization-Id` to set it up: organization.update, organization.page.update, brands, campaigns. Free. Send an Idempotency-Key so a retry does not create a second one.
+         */
+        post: operations["organizations.create"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/tokens": {
         parameters: {
             query?: never;
@@ -675,7 +699,7 @@ export interface paths {
         put?: never;
         /**
          * Approve, reject, flag or send back a publication
-         * @description Decides on a submitted clip. `approve` verifies it, so its views earn from the campaign budget; `reject` ends it; `request_changes` sends it back to the creator; `flag` raises it for a fraud check. Every decision except `approve` needs a note the creator can read.
+         * @description Decides on a submitted clip. `approve` verifies it, so its views earn from the campaign budget; `reject` ends it; `request_changes` sends it back to the creator; `flag` raises it for a fraud check. Every decision except `approve` needs a note the creator can read. What an approval credits at once counts against the token's daily cap; passing it undoes the call.
          */
         post: operations["publications.review"];
         delete?: never;
@@ -715,7 +739,7 @@ export interface paths {
         put?: never;
         /**
          * Record a publication's view count by hand
-         * @description For a clip whose platform cannot be synced: stores the view count a reviewer read off the post as a manual snapshot and settles the clip, so views above what was already paid earn from the campaign budget at the campaign's rate. Returns what was credited now and the clip's total.
+         * @description For a clip whose platform cannot be synced: stores the view count a reviewer read off the post as a manual snapshot and settles the clip, so views above what was already paid earn from the campaign budget at the campaign's rate. Returns what was credited now and the clip's total. What is credited counts against the token's daily cap; passing it undoes the call.
          */
         post: operations["publications.metrics.record"];
         delete?: never;
@@ -739,7 +763,7 @@ export interface paths {
         put?: never;
         /**
          * Report a customer event for attribution
-         * @description Report a customer event (lead, signup, purchase, renewal, refund). Name the creator once per customer with creatorCode or clickId; later events need only externalCustomerId. The bearer is an organization token or key, or the campaign's conversion secret (cas_...), which is how a program on another platform reports. The answer is { data: { attributed } }; false means no creator referred the customer. An attributed event creates the creator's commission, charged to the campaign; repeating an eventId changes nothing.
+         * @description Report a customer event (lead, signup, purchase, renewal, refund). Name the creator once per customer with creatorCode or clickId; later events need only externalCustomerId. The bearer is an organization token or key, or the campaign's conversion secret (cas_...), which is how a program on another platform reports. The answer is { data: { attributed } }; false means no creator referred the customer. An attributed event creates the creator's commission, charged to the campaign; repeating an eventId changes nothing. With a token or key the commission counts against its daily cap, and passing it undoes the call.
          */
         post: operations["conversions.report"];
         delete?: never;
@@ -1215,7 +1239,7 @@ export interface paths {
         put?: never;
         /**
          * Add an automation rule to a campaign
-         * @description Adds a rule that runs from now on. `auto_approve` accepts applicants as they apply, with the creating member's permissions. `view_milestone` pays `bonusCents` from the campaign budget each time a verified publication reaches `views`, once per publication: that is a standing commitment of money. The other triggers only notify. View-based triggers are for clipping campaigns.
+         * @description Adds a rule that runs from now on. `auto_approve` accepts applicants as they apply, with the creating member's permissions. `view_milestone` pays `bonusCents` from the campaign budget each time a verified publication reaches `views`, once per publication: that is a standing commitment of money, so creating or changing such a rule needs the scope `money:write` and `bonusCents` within the token's daily cap. The other triggers only notify. View-based triggers are for clipping campaigns.
          */
         post: operations["rules.create"];
         delete?: never;
@@ -3383,7 +3407,7 @@ export interface components {
             /** Format: uuid */
             userId: string;
             /** @enum {string} */
-            kind: "organization" | "creator";
+            kind: "organization" | "creator" | "account";
             orgId: string | null;
             creatorId: string | null;
             name: string;
@@ -3395,6 +3419,31 @@ export interface components {
             revokedAt: string | null;
             /** Format: date-time */
             createdAt: string;
+        };
+        AccountOrganization: {
+            /** Format: uuid */
+            id: string;
+            /** @enum {string} */
+            kind: "business" | "agency";
+            name: string;
+            slug: string;
+            website: string | null;
+            industry: string | null;
+            description: string | null;
+            logoUrl: string | null;
+            coverUrl: string | null;
+            tagline: string | null;
+            accentColor: string | null;
+            featuredCampaignId: string | null;
+            country: string | null;
+            contactEmail: string | null;
+            platformFeeBps: number | null;
+            verifiedAt: string | null;
+            suspendedAt: string | null;
+            /** Format: date-time */
+            createdAt: string;
+            /** @enum {string} */
+            role: "owner" | "admin" | "campaign_manager" | "recruiter" | "analyst" | "finance" | "viewer";
         };
         OperationSummary: {
             id: string;
@@ -5592,6 +5641,7 @@ export interface components {
             title: string;
             body: string | null;
             href: string | null;
+            orgId: string | null;
             readAt: string | null;
             /** Format: date-time */
             createdAt: string;
@@ -5979,6 +6029,81 @@ export interface operations {
                 content: {
                     "application/json": {
                         data: components["schemas"]["Me"];
+                    };
+                };
+            };
+            429: components["responses"]["Error"];
+            default: components["responses"]["Error"];
+        };
+    };
+    "organizations.list": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Success */
+            200: {
+                headers: {
+                    "RateLimit-Limit": components["headers"]["RateLimit-Limit"];
+                    "RateLimit-Remaining": components["headers"]["RateLimit-Remaining"];
+                    "RateLimit-Reset": components["headers"]["RateLimit-Reset"];
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        data: components["schemas"]["AccountOrganization"][];
+                    };
+                };
+            };
+            429: components["responses"]["Error"];
+            default: components["responses"]["Error"];
+        };
+    };
+    "organizations.create": {
+        parameters: {
+            query?: never;
+            header?: {
+                /** @description Any unique string. Repeating the call with the same key and input within 24 hours returns the first result (with `Idempotency-Replayed: true`) instead of acting again; the same key with a different input is a 409. */
+                "Idempotency-Key"?: components["parameters"]["IdempotencyKey"];
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": {
+                    name: string;
+                    /** Format: uri */
+                    website?: string;
+                    industry?: string;
+                    description?: string;
+                    /** Format: uri */
+                    logoUrl?: string;
+                    /** @description ISO 3166-1 alpha-2 */
+                    country?: string;
+                    /** Format: email */
+                    contactEmail?: string;
+                    /** @description The first brand; the organization's name when absent */
+                    brandName?: string;
+                };
+            };
+        };
+        responses: {
+            /** @description Success */
+            201: {
+                headers: {
+                    "RateLimit-Limit": components["headers"]["RateLimit-Limit"];
+                    "RateLimit-Remaining": components["headers"]["RateLimit-Remaining"];
+                    "RateLimit-Reset": components["headers"]["RateLimit-Reset"];
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        data: components["schemas"]["AccountOrganization"];
                     };
                 };
             };
