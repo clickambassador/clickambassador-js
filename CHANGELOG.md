@@ -3,6 +3,19 @@
 All three packages are released together under one version. Format: [Keep a Changelog](https://keepachangelog.com);
 versions follow [semver](https://semver.org).
 
+## 0.1.3 - 2026-12-13
+
+Generated from the current API document (222 operations).
+
+### Added
+
+- Drafts before posting: `drafts.list`, `get`, `approve`, `request_changes`, `reject` for a business;
+  `creator.drafts.list`, `get`, `submit`, `revise` and `creator.uploads.create` for a creator;
+  `draftId` on `creator.publications.submit`.
+- `webhooks.list`, `create`, `delete`: signed event deliveries to your own address.
+- Campaign `config.funding`, `config.maxSpendPerDayCents`, `config.approval`, `config.cpmCentsByPlatform`,
+  `config.viewWindowDays` and `brief.angles` in the types and in `--help`.
+
 ## 0.1.2 - 2026-12-13
 
 Generated from the current API document (209 operations).

@@ -249,7 +249,7 @@ export interface Resources {
     /**
      * Return a finished campaign's unspent budget to the business
      *
-     * For a completed or cancelled campaign: sends the money paid in and not earned by creators back to the original payment methods, newest payment first, and lowers the budget by the same amount. Answers refundedCents 0 when nothing is left. Money returns to the business, so nothing counts against the daily spending cap, but money:write is still required.
+     * For a completed or cancelled campaign: sends the money paid in and not earned by creators back to the original payment methods, newest payment first, and lowers the budget by the same amount. This also happens by itself once no earning of the campaign is still waiting out its hold, so calling it is only needed to get the money sooner. Answers refundedCents 0 when nothing is left. Money returns to the business, so nothing counts against the daily spending cap, but money:write is still required.
      *
      * `POST /api/v1/campaigns/{id}/refund` · business token, scope finance:write + money:write · moves money
      */
@@ -368,6 +368,48 @@ export interface Resources {
      * `POST /api/v1/invitations/{id}/resend` · business token, scope invitations:write
      */
     resend: Method<"invitations.resend">;
+  };
+  drafts: {
+    /**
+     * The drafts creators sent for review before posting
+     *
+     * For a clipping campaign whose `config.approval.content` is `first_post` or `every_post`: what creators plan to post (video link, caption, hashtags), every earlier version, and the brief checks. Filter `status=pending` for the review queue, oldest first. Reads only.
+     *
+     * `GET /api/v1/drafts` · business token, scope publications:read
+     */
+    list: PagedMethod<"drafts.list">;
+    /**
+     * One draft with every version and answer
+     *
+     * The draft, its rounds and its brief checks. Reads only.
+     *
+     * `GET /api/v1/drafts/{id}` · business token, scope publications:read
+     */
+    get: Method<"drafts.get">;
+    /**
+     * Approve a draft for posting
+     *
+     * The creator may now post it and submit the publication with this draft's id; one approved draft backs one publication. Needs the member to review content; moves no money. A note is optional.
+     *
+     * `POST /api/v1/drafts/{id}/approve` · business token, scope publications:write
+     */
+    approve: Method<"drafts.approve">;
+    /**
+     * Ask the creator to change a draft
+     *
+     * Sends the draft back with a note or comments (optionally at a second of the video); the creator answers with a new version. Allowed `config.approval.maxRevisions` times per draft, then it must be approved or rejected (409).
+     *
+     * `POST /api/v1/drafts/{id}/request-changes` · business token, scope publications:write
+     */
+    requestChanges: Method<"drafts.request_changes">;
+    /**
+     * Reject a draft
+     *
+     * Ends this draft with a reason the creator reads. The creator can send a different draft.
+     *
+     * `POST /api/v1/drafts/{id}/reject` · business token, scope publications:write
+     */
+    reject: Method<"drafts.reject">;
   };
   publications: {
     /**
@@ -694,6 +736,32 @@ export interface Resources {
      * `DELETE /api/v1/rules/{id}` · business token, scope campaigns:write · destructive
      */
     delete: Method<"rules.delete">;
+  };
+  webhooks: {
+    /**
+     * The addresses the organization's events are sent to
+     *
+     * Every webhook address with the event types it receives (an empty list means all). The signing secret is shown only when the address is created. Reads only.
+     *
+     * `GET /api/v1/webhooks` · business token, scope organization:read
+     */
+    list: Method<"webhooks.list">;
+    /**
+     * Send the organization's events to an address
+     *
+     * From now on every event of the organization's campaigns (or only the `events` listed) is sent as `POST` to the https address, as JSON `{id, type, data}`. Each request carries `Clickambassador-Signature: t=<unix seconds>,v1=<hex>`, where v1 is HMAC-SHA256 of `<t>.<raw body>` with the `secret` this call returns once: store it and check every request. Answer 2xx within 10 seconds; anything else is retried with growing delays up to 8 times, so the same `id` can arrive more than once. The address must be on the public internet. Ten addresses per organization.
+     *
+     * `POST /api/v1/webhooks` · business token, scope organization:write
+     */
+    create: Method<"webhooks.create">;
+    /**
+     * Stop sending events to an address
+     *
+     * Removes the address; events already queued for it are dropped. 404 when it is not the organization's.
+     *
+     * `DELETE /api/v1/webhooks/{id}` · business token, scope organization:write · destructive
+     */
+    delete: Method<"webhooks.delete">;
   };
   assets: {
     /**
@@ -1387,6 +1455,50 @@ export interface Resources {
        * `POST /api/v1/creator/invitations/{token}/accept` · creator token, scope applications:write
        */
       accept: Method<"creator.invitations.accept">;
+    };
+    drafts: {
+      /**
+       * The creator's drafts and what the business answered
+       *
+       * Drafts sent for approval before posting, newest first, with every version, the reviewer's notes and the brief checks. Filter by campaign. Reads only.
+       *
+       * `GET /api/v1/creator/drafts` · creator token, scope content:read
+       */
+      list: PagedMethod<"creator.drafts.list">;
+      /**
+       * Send a draft for approval before posting
+       *
+       * For a clipping campaign that approves content first (its config `approval.content` is `first_post` or `every_post`; 422 otherwise). The business approves it, asks for changes or rejects it; a campaign with a review deadline approves it by itself when the business does not answer in time. Once `status` is `approved`, post the clip and call creator.publications.submit with `draftId`.
+       *
+       * `POST /api/v1/creator/drafts` · creator token, scope content:write
+       */
+      submit: Method<"creator.drafts.submit">;
+      /**
+       * One draft with every version and answer
+       *
+       * The draft, its rounds and its brief checks. Reads only.
+       *
+       * `GET /api/v1/creator/drafts/{id}` · creator token, scope content:read
+       */
+      get: Method<"creator.drafts.get">;
+      /**
+       * Answer a change request with a new version
+       *
+       * Only for a draft whose `status` is `changes_requested` (409 otherwise): stores the new version next to the earlier ones and puts the draft back in the review queue.
+       *
+       * `POST /api/v1/creator/drafts/{id}/revise` · creator token, scope content:write
+       */
+      revise: Method<"creator.drafts.revise">;
+    };
+    uploads: {
+      /**
+       * Get an address to upload a file to
+       *
+       * For a draft video or an application sample: call this, send the file with `PUT uploadUrl` and exactly the returned `headers` within the hour, then use the returned `url` in creator.drafts.submit or as the answer to a file question. Answers `unsupported` on a server without file storage; use an unlisted link then.
+       *
+       * `POST /api/v1/creator/uploads` · creator token, scope content:write
+       */
+      create: Method<"creator.uploads.create">;
     };
     publications: {
       /**

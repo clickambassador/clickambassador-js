@@ -668,6 +668,106 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/drafts": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * The drafts creators sent for review before posting
+         * @description For a clipping campaign whose `config.approval.content` is `first_post` or `every_post`: what creators plan to post (video link, caption, hashtags), every earlier version, and the brief checks. Filter `status=pending` for the review queue, oldest first. Reads only.
+         */
+        get: operations["drafts.list"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/drafts/{id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * One draft with every version and answer
+         * @description The draft, its rounds and its brief checks. Reads only.
+         */
+        get: operations["drafts.get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/drafts/{id}/approve": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Approve a draft for posting
+         * @description The creator may now post it and submit the publication with this draft's id; one approved draft backs one publication. Needs the member to review content; moves no money. A note is optional.
+         */
+        post: operations["drafts.approve"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/drafts/{id}/request-changes": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Ask the creator to change a draft
+         * @description Sends the draft back with a note or comments (optionally at a second of the video); the creator answers with a new version. Allowed `config.approval.maxRevisions` times per draft, then it must be approved or rejected (409).
+         */
+        post: operations["drafts.request_changes"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/drafts/{id}/reject": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Reject a draft
+         * @description Ends this draft with a reason the creator reads. The creator can send a different draft.
+         */
+        post: operations["drafts.reject"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/publications": {
         parameters: {
             query?: never;
@@ -883,7 +983,7 @@ export interface paths {
         put?: never;
         /**
          * Return a finished campaign's unspent budget to the business
-         * @description For a completed or cancelled campaign: sends the money paid in and not earned by creators back to the original payment methods, newest payment first, and lowers the budget by the same amount. Answers refundedCents 0 when nothing is left. Money returns to the business, so nothing counts against the daily spending cap, but money:write is still required.
+         * @description For a completed or cancelled campaign: sends the money paid in and not earned by creators back to the original payment methods, newest payment first, and lowers the budget by the same amount. This also happens by itself once no earning of the campaign is still waiting out its hold, so calling it is only needed to get the money sooner. Answers refundedCents 0 when nothing is left. Money returns to the business, so nothing counts against the daily spending cap, but money:write is still required.
          */
         post: operations["campaigns.refund"];
         delete?: never;
@@ -1270,6 +1370,50 @@ export interface paths {
          * @description Changes `enabled`, `config` (replaces the rule's settings; the trigger cannot change), or both. A switched-off rule does nothing until switched on again. Thresholds already announced are not announced again.
          */
         patch: operations["rules.update"];
+        trace?: never;
+    };
+    "/api/v1/webhooks": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * The addresses the organization's events are sent to
+         * @description Every webhook address with the event types it receives (an empty list means all). The signing secret is shown only when the address is created. Reads only.
+         */
+        get: operations["webhooks.list"];
+        put?: never;
+        /**
+         * Send the organization's events to an address
+         * @description From now on every event of the organization's campaigns (or only the `events` listed) is sent as `POST` to the https address, as JSON `{id, type, data}`. Each request carries `Clickambassador-Signature: t=<unix seconds>,v1=<hex>`, where v1 is HMAC-SHA256 of `<t>.<raw body>` with the `secret` this call returns once: store it and check every request. Answer 2xx within 10 seconds; anything else is retried with growing delays up to 8 times, so the same `id` can arrive more than once. The address must be on the public internet. Ten addresses per organization.
+         */
+        post: operations["webhooks.create"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/webhooks/{id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        /**
+         * Stop sending events to an address
+         * @description Removes the address; events already queued for it are dropped. 404 when it is not the organization's.
+         */
+        delete: operations["webhooks.delete"];
+        options?: never;
+        head?: never;
+        patch?: never;
         trace?: never;
     };
     "/api/v1/assets": {
@@ -2460,6 +2604,90 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/creator/drafts": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * The creator's drafts and what the business answered
+         * @description Drafts sent for approval before posting, newest first, with every version, the reviewer's notes and the brief checks. Filter by campaign. Reads only.
+         */
+        get: operations["creator.drafts.list"];
+        put?: never;
+        /**
+         * Send a draft for approval before posting
+         * @description For a clipping campaign that approves content first (its config `approval.content` is `first_post` or `every_post`; 422 otherwise). The business approves it, asks for changes or rejects it; a campaign with a review deadline approves it by itself when the business does not answer in time. Once `status` is `approved`, post the clip and call creator.publications.submit with `draftId`.
+         */
+        post: operations["creator.drafts.submit"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/creator/drafts/{id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * One draft with every version and answer
+         * @description The draft, its rounds and its brief checks. Reads only.
+         */
+        get: operations["creator.drafts.get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/creator/drafts/{id}/revise": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Answer a change request with a new version
+         * @description Only for a draft whose `status` is `changes_requested` (409 otherwise): stores the new version next to the earlier ones and puts the draft back in the review queue.
+         */
+        post: operations["creator.drafts.revise"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/creator/uploads": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Get an address to upload a file to
+         * @description For a draft video or an application sample: call this, send the file with `PUT uploadUrl` and exactly the returned `headers` within the hour, then use the returned `url` in creator.drafts.submit or as the answer to a file question. Answers `unsupported` on a server without file storage; use an unlisted link then.
+         */
+        post: operations["creator.uploads.create"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/creator/publications": {
         parameters: {
             query?: never;
@@ -3611,7 +3839,7 @@ export interface components {
                 id: string;
                 label: string;
                 /** @enum {string} */
-                type: "short_text" | "long_text" | "single_choice" | "link";
+                type: "short_text" | "long_text" | "single_choice" | "link" | "file";
                 /** @default [] */
                 options: string[];
                 /** @default false */
@@ -3674,6 +3902,59 @@ export interface components {
             createdBy: string | null;
             /** Format: date-time */
             createdAt: string;
+        };
+        ContentDraft: {
+            /** Format: uuid */
+            id: string;
+            /** Format: uuid */
+            participationId: string;
+            /** Format: uuid */
+            campaignId: string;
+            /** Format: uuid */
+            creatorId: string;
+            /** @enum {string} */
+            platform: "tiktok" | "instagram" | "youtube" | "facebook" | "x";
+            /** @enum {string} */
+            status: "pending" | "changes_requested" | "approved" | "rejected";
+            /** @description Every version the creator sent with the answer it got, oldest first; the last is the current one */
+            rounds: {
+                version: number;
+                url: string;
+                caption: string | null;
+                hashtags: string[];
+                note: string | null;
+                /** Format: date-time */
+                submittedAt: string;
+                /** @enum {string} */
+                decision?: "approve" | "request_changes" | "reject";
+                feedback?: string | null;
+                comments?: {
+                    /** @description Where in the video, in seconds */
+                    atSeconds?: number;
+                    text: string;
+                }[];
+                /** Format: date-time */
+                decidedAt?: string;
+                /**
+                 * @description `deadline`: approved because the review deadline passed
+                 * @enum {string}
+                 */
+                by?: "review" | "deadline";
+            }[];
+            /** @description The current caption and hashtags against the brief: mentions, hashtags, disclosure, prohibited claims */
+            checks: {
+                rule: string;
+                ok: boolean;
+            }[];
+            publicationId: string | null;
+            /** Format: date-time */
+            submittedAt: string;
+            decidedAt: string | null;
+            /** Format: date-time */
+            createdAt: string;
+            creatorName: string;
+            creatorUsername: string;
+            campaignName: string;
         };
         PublicationWithCreator: {
             /** Format: uuid */
@@ -4262,6 +4543,18 @@ export interface components {
             /** @description performance_decline: the length of the window in days */
             windowDays?: number;
         };
+        WebhookWithSecret: {
+            /** Format: uuid */
+            id: string;
+            /** Format: uuid */
+            orgId: string;
+            url: string;
+            events: string[];
+            /** Format: date-time */
+            createdAt: string;
+            /** @description Signs every delivery. Shown only here */
+            secret: string;
+        };
         Asset: {
             /** Format: uuid */
             id: string;
@@ -4784,9 +5077,11 @@ export interface components {
             label: string;
             /** @description Integer cents */
             cpmCents: number;
-            /** @description Integer cents */
+            /** @description Money paid in and not yet earned */
             remainingBudgetCents: number;
             currency: string;
+            /** @description `Fully funded`: the whole budget was paid in before the campaign opened. `Funded as it runs`: the business tops it up, and the campaign stops while the money is out. Null when the program pays creators itself */
+            fundingLabel: string | null;
         } | {
             /** @constant */
             type: "ambassador";
@@ -4797,6 +5092,8 @@ export interface components {
             rateBps: number | null;
             recurring: boolean;
             conversionEvent: string;
+            /** @description `Fully funded`: the whole budget was paid in before the campaign opened. `Funded as it runs`: the business tops it up, and the campaign stops while the money is out. Null when the program pays creators itself */
+            fundingLabel: string | null;
         };
         CreatorOffsetPage: {
             limit: number;
@@ -5010,6 +5307,11 @@ export interface components {
                  * @default []
                  */
                 prohibitedClaims: string[];
+                /**
+                 * @description Content angles creators can pick from, like "before and after" or "day in the life"
+                 * @default []
+                 */
+                angles: string[];
                 /** @description How long a clip should be, like 15 to 45 seconds */
                 lengthGuidance?: string;
                 /** @description Captions, format, watermark and similar rules */
@@ -5041,6 +5343,45 @@ export interface components {
             };
             /** @description What a creator earns. Program credentials and link templates are never included */
             terms: ({
+                /**
+                 * @description Content approval before posting. Drafts go through creator.drafts.submit and drafts.approve / drafts.request_changes / drafts.reject
+                 * @default {
+                 *       "content": "off",
+                 *       "maxRevisions": 2
+                 *     }
+                 */
+                approval: {
+                    /**
+                     * @description `off`: post, then review. `audition`: the application must carry a sample (a required link or file question). `first_post`: a creator's first publication needs an approved draft. `every_post`: every publication does
+                     * @default off
+                     * @enum {string}
+                     */
+                    content: "off" | "audition" | "first_post" | "every_post";
+                    /**
+                     * @description How often changes can be requested on one draft before it must be approved or rejected
+                     * @default 2
+                     */
+                    maxRevisions: number;
+                    /** @description A draft unanswered this long is approved by itself, so creators are not left waiting; absent means it waits */
+                    slaHours?: number;
+                };
+                /**
+                 * @description How the budget is paid in. {mode:escrow} (default): the whole budget before publishing. {mode:rolling, minFloatCents}: publish once the float is paid in, then top up with campaigns.fund as it is spent; the campaign stops when the money runs out and resumes when more arrives. Creators see the mode and the money available
+                 * @default {
+                 *       "mode": "escrow"
+                 *     }
+                 */
+                funding: {
+                    /** @constant */
+                    mode: "escrow";
+                } | {
+                    /** @constant */
+                    mode: "rolling";
+                    /** @description What must be paid in before publishing, in cents; at least the most one publication can earn */
+                    minFloatCents: number;
+                };
+                /** @description The most the campaign may spend in one UTC day, fees included, in cents; what is earned beyond it is credited on later days */
+                maxSpendPerDayCents?: number;
                 /** @description Required to publish. Cents paid per 1,000 verified views */
                 cpmCents: number;
                 /** @description A different rate from a view count upward, ascending by fromViews */
@@ -5048,6 +5389,12 @@ export interface components {
                     fromViews: number;
                     cpmCents: number;
                 }[];
+                /** @description A different base rate for a platform, like {"tiktok": 300}; platforms not listed pay cpmCents. Tiers still apply above their view counts */
+                cpmCentsByPlatform?: {
+                    [key: string]: number;
+                };
+                /** @description Views count for this many days after a clip is submitted; later views earn nothing. Absent: views count while the campaign runs */
+                viewWindowDays?: number;
                 /**
                  * @description A publication earns nothing below this many views
                  * @default 0
@@ -5110,7 +5457,7 @@ export interface components {
                     id: string;
                     label: string;
                     /** @enum {string} */
-                    type: "short_text" | "long_text" | "single_choice" | "link";
+                    type: "short_text" | "long_text" | "single_choice" | "link" | "file";
                     /** @default [] */
                     options: string[];
                     /** @default false */
@@ -5175,6 +5522,11 @@ export interface components {
                      * @default []
                      */
                     prohibitedClaims: string[];
+                    /**
+                     * @description Content angles creators can pick from, like "before and after" or "day in the life"
+                     * @default []
+                     */
+                    angles: string[];
                     /** @description How long a clip should be, like 15 to 45 seconds */
                     lengthGuidance?: string;
                     /** @description Captions, format, watermark and similar rules */
@@ -5308,6 +5660,69 @@ export interface components {
                 day: string;
                 clicks: number;
             }[];
+        };
+        CreatorDraft: {
+            /** Format: uuid */
+            id: string;
+            /** Format: uuid */
+            participationId: string;
+            /** Format: uuid */
+            campaignId: string;
+            /** Format: uuid */
+            creatorId: string;
+            /** @enum {string} */
+            platform: "tiktok" | "instagram" | "youtube" | "facebook" | "x";
+            /** @enum {string} */
+            status: "pending" | "changes_requested" | "approved" | "rejected";
+            /** @description Every version sent with the answer it got, oldest first; the last is the current one */
+            rounds: {
+                version: number;
+                url: string;
+                caption: string | null;
+                hashtags: string[];
+                note: string | null;
+                /** Format: date-time */
+                submittedAt: string;
+                /** @enum {string} */
+                decision?: "approve" | "request_changes" | "reject";
+                /** @description The reviewer's note */
+                feedback?: string | null;
+                comments?: {
+                    /** @description Where in the video, in seconds */
+                    atSeconds?: number;
+                    text: string;
+                }[];
+                /** Format: date-time */
+                decidedAt?: string;
+                /**
+                 * @description `deadline`: approved because the business did not answer in time
+                 * @enum {string}
+                 */
+                by?: "review" | "deadline";
+            }[];
+            /** @description The current caption and hashtags against the brief; fix what is not ok before the reviewer has to ask */
+            checks: {
+                rule: string;
+                ok: boolean;
+            }[];
+            publicationId: string | null;
+            /** Format: date-time */
+            submittedAt: string;
+            decidedAt: string | null;
+            /** Format: date-time */
+            createdAt: string;
+            creatorName: string;
+            creatorUsername: string;
+            campaignName: string;
+        };
+        CreatorUpload: {
+            uploadUrl: string;
+            headers: {
+                [key: string]: string;
+            };
+            url: string;
+            /** Format: date-time */
+            expiresAt: string;
         };
         CreatorPublication: {
             /** Format: uuid */
@@ -5804,6 +6219,11 @@ export interface components {
                  * @default []
                  */
                 prohibitedClaims: string[];
+                /**
+                 * @description Content angles creators can pick from, like "before and after" or "day in the life"
+                 * @default []
+                 */
+                angles: string[];
                 /** @description How long a clip should be, like 15 to 45 seconds */
                 lengthGuidance?: string;
                 /** @description Captions, format, watermark and similar rules */
@@ -5835,6 +6255,45 @@ export interface components {
             };
             /** @description What a creator earns. Program credentials and link templates are never included */
             terms: ({
+                /**
+                 * @description Content approval before posting. Drafts go through creator.drafts.submit and drafts.approve / drafts.request_changes / drafts.reject
+                 * @default {
+                 *       "content": "off",
+                 *       "maxRevisions": 2
+                 *     }
+                 */
+                approval: {
+                    /**
+                     * @description `off`: post, then review. `audition`: the application must carry a sample (a required link or file question). `first_post`: a creator's first publication needs an approved draft. `every_post`: every publication does
+                     * @default off
+                     * @enum {string}
+                     */
+                    content: "off" | "audition" | "first_post" | "every_post";
+                    /**
+                     * @description How often changes can be requested on one draft before it must be approved or rejected
+                     * @default 2
+                     */
+                    maxRevisions: number;
+                    /** @description A draft unanswered this long is approved by itself, so creators are not left waiting; absent means it waits */
+                    slaHours?: number;
+                };
+                /**
+                 * @description How the budget is paid in. {mode:escrow} (default): the whole budget before publishing. {mode:rolling, minFloatCents}: publish once the float is paid in, then top up with campaigns.fund as it is spent; the campaign stops when the money runs out and resumes when more arrives. Creators see the mode and the money available
+                 * @default {
+                 *       "mode": "escrow"
+                 *     }
+                 */
+                funding: {
+                    /** @constant */
+                    mode: "escrow";
+                } | {
+                    /** @constant */
+                    mode: "rolling";
+                    /** @description What must be paid in before publishing, in cents; at least the most one publication can earn */
+                    minFloatCents: number;
+                };
+                /** @description The most the campaign may spend in one UTC day, fees included, in cents; what is earned beyond it is credited on later days */
+                maxSpendPerDayCents?: number;
                 /** @description Required to publish. Cents paid per 1,000 verified views */
                 cpmCents: number;
                 /** @description A different rate from a view count upward, ascending by fromViews */
@@ -5842,6 +6301,12 @@ export interface components {
                     fromViews: number;
                     cpmCents: number;
                 }[];
+                /** @description A different base rate for a platform, like {"tiktok": 300}; platforms not listed pay cpmCents. Tiers still apply above their view counts */
+                cpmCentsByPlatform?: {
+                    [key: string]: number;
+                };
+                /** @description Views count for this many days after a clip is submitted; later views earn nothing. Absent: views count while the campaign runs */
+                viewWindowDays?: number;
                 /**
                  * @description A publication earns nothing below this many views
                  * @default 0
@@ -5904,7 +6369,7 @@ export interface components {
                     id: string;
                     label: string;
                     /** @enum {string} */
-                    type: "short_text" | "long_text" | "single_choice" | "link";
+                    type: "short_text" | "long_text" | "single_choice" | "link" | "file";
                     /** @default [] */
                     options: string[];
                     /** @default false */
@@ -6512,6 +6977,45 @@ export interface operations {
                     config?: {
                         [key: string]: unknown;
                     } | ({
+                        /**
+                         * @description Content approval before posting. Drafts go through creator.drafts.submit and drafts.approve / drafts.request_changes / drafts.reject
+                         * @default {
+                         *       "content": "off",
+                         *       "maxRevisions": 2
+                         *     }
+                         */
+                        approval?: {
+                            /**
+                             * @description `off`: post, then review. `audition`: the application must carry a sample (a required link or file question). `first_post`: a creator's first publication needs an approved draft. `every_post`: every publication does
+                             * @default off
+                             * @enum {string}
+                             */
+                            content?: "off" | "audition" | "first_post" | "every_post";
+                            /**
+                             * @description How often changes can be requested on one draft before it must be approved or rejected
+                             * @default 2
+                             */
+                            maxRevisions?: number;
+                            /** @description A draft unanswered this long is approved by itself, so creators are not left waiting; absent means it waits */
+                            slaHours?: number;
+                        };
+                        /**
+                         * @description How the budget is paid in. {mode:escrow} (default): the whole budget before publishing. {mode:rolling, minFloatCents}: publish once the float is paid in, then top up with campaigns.fund as it is spent; the campaign stops when the money runs out and resumes when more arrives. Creators see the mode and the money available
+                         * @default {
+                         *       "mode": "escrow"
+                         *     }
+                         */
+                        funding?: {
+                            /** @constant */
+                            mode: "escrow";
+                        } | {
+                            /** @constant */
+                            mode: "rolling";
+                            /** @description What must be paid in before publishing, in cents; at least the most one publication can earn */
+                            minFloatCents: number;
+                        };
+                        /** @description The most the campaign may spend in one UTC day, fees included, in cents; what is earned beyond it is credited on later days */
+                        maxSpendPerDayCents?: number;
                         /** @description Required to publish. Cents paid per 1,000 verified views */
                         cpmCents?: number;
                         /** @description A different rate from a view count upward, ascending by fromViews */
@@ -6519,6 +7023,12 @@ export interface operations {
                             fromViews: number;
                             cpmCents: number;
                         }[];
+                        /** @description A different base rate for a platform, like {"tiktok": 300}; platforms not listed pay cpmCents. Tiers still apply above their view counts */
+                        cpmCentsByPlatform?: {
+                            [key: string]: number;
+                        };
+                        /** @description Views count for this many days after a clip is submitted; later views earn nothing. Absent: views count while the campaign runs */
+                        viewWindowDays?: number;
                         /**
                          * @description A publication earns nothing below this many views
                          * @default 0
@@ -6596,6 +7106,23 @@ export interface operations {
                             };
                         };
                         /**
+                         * @description How the budget is paid in. {mode:escrow} (default): the whole budget before publishing. {mode:rolling, minFloatCents}: publish once the float is paid in, then top up with campaigns.fund as it is spent; the campaign stops when the money runs out and resumes when more arrives. Creators see the mode and the money available
+                         * @default {
+                         *       "mode": "escrow"
+                         *     }
+                         */
+                        funding?: {
+                            /** @constant */
+                            mode: "escrow";
+                        } | {
+                            /** @constant */
+                            mode: "rolling";
+                            /** @description What must be paid in before publishing, in cents; at least the most one publication can earn */
+                            minFloatCents: number;
+                        };
+                        /** @description The most the campaign may spend in one UTC day, fees included, in cents; what is earned beyond it is credited on later days */
+                        maxSpendPerDayCents?: number;
+                        /**
                          * @description Days after a click during which a conversion counts
                          * @default 30
                          */
@@ -6651,6 +7178,11 @@ export interface operations {
                          * @default []
                          */
                         prohibitedClaims?: string[];
+                        /**
+                         * @description Content angles creators can pick from, like "before and after" or "day in the life"
+                         * @default []
+                         */
+                        angles?: string[];
                         /** @description How long a clip should be, like 15 to 45 seconds */
                         lengthGuidance?: string;
                         /** @description Captions, format, watermark and similar rules */
@@ -6862,6 +7394,45 @@ export interface operations {
                     config?: {
                         [key: string]: unknown;
                     } | ({
+                        /**
+                         * @description Content approval before posting. Drafts go through creator.drafts.submit and drafts.approve / drafts.request_changes / drafts.reject
+                         * @default {
+                         *       "content": "off",
+                         *       "maxRevisions": 2
+                         *     }
+                         */
+                        approval?: {
+                            /**
+                             * @description `off`: post, then review. `audition`: the application must carry a sample (a required link or file question). `first_post`: a creator's first publication needs an approved draft. `every_post`: every publication does
+                             * @default off
+                             * @enum {string}
+                             */
+                            content?: "off" | "audition" | "first_post" | "every_post";
+                            /**
+                             * @description How often changes can be requested on one draft before it must be approved or rejected
+                             * @default 2
+                             */
+                            maxRevisions?: number;
+                            /** @description A draft unanswered this long is approved by itself, so creators are not left waiting; absent means it waits */
+                            slaHours?: number;
+                        };
+                        /**
+                         * @description How the budget is paid in. {mode:escrow} (default): the whole budget before publishing. {mode:rolling, minFloatCents}: publish once the float is paid in, then top up with campaigns.fund as it is spent; the campaign stops when the money runs out and resumes when more arrives. Creators see the mode and the money available
+                         * @default {
+                         *       "mode": "escrow"
+                         *     }
+                         */
+                        funding?: {
+                            /** @constant */
+                            mode: "escrow";
+                        } | {
+                            /** @constant */
+                            mode: "rolling";
+                            /** @description What must be paid in before publishing, in cents; at least the most one publication can earn */
+                            minFloatCents: number;
+                        };
+                        /** @description The most the campaign may spend in one UTC day, fees included, in cents; what is earned beyond it is credited on later days */
+                        maxSpendPerDayCents?: number;
                         /** @description Required to publish. Cents paid per 1,000 verified views */
                         cpmCents?: number;
                         /** @description A different rate from a view count upward, ascending by fromViews */
@@ -6869,6 +7440,12 @@ export interface operations {
                             fromViews: number;
                             cpmCents: number;
                         }[];
+                        /** @description A different base rate for a platform, like {"tiktok": 300}; platforms not listed pay cpmCents. Tiers still apply above their view counts */
+                        cpmCentsByPlatform?: {
+                            [key: string]: number;
+                        };
+                        /** @description Views count for this many days after a clip is submitted; later views earn nothing. Absent: views count while the campaign runs */
+                        viewWindowDays?: number;
                         /**
                          * @description A publication earns nothing below this many views
                          * @default 0
@@ -6946,6 +7523,23 @@ export interface operations {
                             };
                         };
                         /**
+                         * @description How the budget is paid in. {mode:escrow} (default): the whole budget before publishing. {mode:rolling, minFloatCents}: publish once the float is paid in, then top up with campaigns.fund as it is spent; the campaign stops when the money runs out and resumes when more arrives. Creators see the mode and the money available
+                         * @default {
+                         *       "mode": "escrow"
+                         *     }
+                         */
+                        funding?: {
+                            /** @constant */
+                            mode: "escrow";
+                        } | {
+                            /** @constant */
+                            mode: "rolling";
+                            /** @description What must be paid in before publishing, in cents; at least the most one publication can earn */
+                            minFloatCents: number;
+                        };
+                        /** @description The most the campaign may spend in one UTC day, fees included, in cents; what is earned beyond it is credited on later days */
+                        maxSpendPerDayCents?: number;
+                        /**
                          * @description Days after a click during which a conversion counts
                          * @default 30
                          */
@@ -7001,6 +7595,11 @@ export interface operations {
                          * @default []
                          */
                         prohibitedClaims?: string[];
+                        /**
+                         * @description Content angles creators can pick from, like "before and after" or "day in the life"
+                         * @default []
+                         */
+                        angles?: string[];
                         /** @description How long a clip should be, like 15 to 45 seconds */
                         lengthGuidance?: string;
                         /** @description Captions, format, watermark and similar rules */
@@ -7438,7 +8037,7 @@ export interface operations {
                         id: string;
                         label: string;
                         /** @enum {string} */
-                        type: "short_text" | "long_text" | "single_choice" | "link";
+                        type: "short_text" | "long_text" | "single_choice" | "link" | "file";
                         /** @default [] */
                         options?: string[];
                         /** @default false */
@@ -8146,6 +8745,200 @@ export interface operations {
                 content: {
                     "application/json": {
                         data: components["schemas"]["Invitation"];
+                    };
+                };
+            };
+            429: components["responses"]["Error"];
+            default: components["responses"]["Error"];
+        };
+    };
+    "drafts.list": {
+        parameters: {
+            query: {
+                limit?: number;
+                offset?: number;
+                campaignId: string;
+                status?: "pending" | "changes_requested" | "approved" | "rejected";
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Success */
+            200: {
+                headers: {
+                    "RateLimit-Limit": components["headers"]["RateLimit-Limit"];
+                    "RateLimit-Remaining": components["headers"]["RateLimit-Remaining"];
+                    "RateLimit-Reset": components["headers"]["RateLimit-Reset"];
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        data: components["schemas"]["ContentDraft"][];
+                        pagination: components["schemas"]["Pagination"];
+                    };
+                };
+            };
+            429: components["responses"]["Error"];
+            default: components["responses"]["Error"];
+        };
+    };
+    "drafts.get": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Success */
+            200: {
+                headers: {
+                    "RateLimit-Limit": components["headers"]["RateLimit-Limit"];
+                    "RateLimit-Remaining": components["headers"]["RateLimit-Remaining"];
+                    "RateLimit-Reset": components["headers"]["RateLimit-Reset"];
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        data: components["schemas"]["ContentDraft"];
+                    };
+                };
+            };
+            429: components["responses"]["Error"];
+            default: components["responses"]["Error"];
+        };
+    };
+    "drafts.approve": {
+        parameters: {
+            query?: never;
+            header?: {
+                /** @description Any unique string. Repeating the call with the same key and input within 24 hours returns the first result (with `Idempotency-Replayed: true`) instead of acting again; the same key with a different input is a 409. */
+                "Idempotency-Key"?: components["parameters"]["IdempotencyKey"];
+            };
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: {
+            content: {
+                "application/json": {
+                    /** @description What the creator reads */
+                    note?: string;
+                    comments?: {
+                        /** @description Where in the video, in seconds */
+                        atSeconds?: number;
+                        text: string;
+                    }[];
+                };
+            };
+        };
+        responses: {
+            /** @description Success */
+            200: {
+                headers: {
+                    "RateLimit-Limit": components["headers"]["RateLimit-Limit"];
+                    "RateLimit-Remaining": components["headers"]["RateLimit-Remaining"];
+                    "RateLimit-Reset": components["headers"]["RateLimit-Reset"];
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        data: components["schemas"]["ContentDraft"];
+                    };
+                };
+            };
+            429: components["responses"]["Error"];
+            default: components["responses"]["Error"];
+        };
+    };
+    "drafts.request_changes": {
+        parameters: {
+            query?: never;
+            header?: {
+                /** @description Any unique string. Repeating the call with the same key and input within 24 hours returns the first result (with `Idempotency-Replayed: true`) instead of acting again; the same key with a different input is a 409. */
+                "Idempotency-Key"?: components["parameters"]["IdempotencyKey"];
+            };
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: {
+            content: {
+                "application/json": {
+                    /** @description What the creator reads */
+                    note?: string;
+                    comments?: {
+                        /** @description Where in the video, in seconds */
+                        atSeconds?: number;
+                        text: string;
+                    }[];
+                };
+            };
+        };
+        responses: {
+            /** @description Success */
+            200: {
+                headers: {
+                    "RateLimit-Limit": components["headers"]["RateLimit-Limit"];
+                    "RateLimit-Remaining": components["headers"]["RateLimit-Remaining"];
+                    "RateLimit-Reset": components["headers"]["RateLimit-Reset"];
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        data: components["schemas"]["ContentDraft"];
+                    };
+                };
+            };
+            429: components["responses"]["Error"];
+            default: components["responses"]["Error"];
+        };
+    };
+    "drafts.reject": {
+        parameters: {
+            query?: never;
+            header?: {
+                /** @description Any unique string. Repeating the call with the same key and input within 24 hours returns the first result (with `Idempotency-Replayed: true`) instead of acting again; the same key with a different input is a 409. */
+                "Idempotency-Key"?: components["parameters"]["IdempotencyKey"];
+            };
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: {
+            content: {
+                "application/json": {
+                    /** @description What the creator reads */
+                    note?: string;
+                    comments?: {
+                        /** @description Where in the video, in seconds */
+                        atSeconds?: number;
+                        text: string;
+                    }[];
+                };
+            };
+        };
+        responses: {
+            /** @description Success */
+            200: {
+                headers: {
+                    "RateLimit-Limit": components["headers"]["RateLimit-Limit"];
+                    "RateLimit-Remaining": components["headers"]["RateLimit-Remaining"];
+                    "RateLimit-Reset": components["headers"]["RateLimit-Reset"];
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        data: components["schemas"]["ContentDraft"];
                     };
                 };
             };
@@ -9604,6 +10397,119 @@ export interface operations {
                 content: {
                     "application/json": {
                         data: components["schemas"]["AutomationRule"];
+                    };
+                };
+            };
+            429: components["responses"]["Error"];
+            default: components["responses"]["Error"];
+        };
+    };
+    "webhooks.list": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Success */
+            200: {
+                headers: {
+                    "RateLimit-Limit": components["headers"]["RateLimit-Limit"];
+                    "RateLimit-Remaining": components["headers"]["RateLimit-Remaining"];
+                    "RateLimit-Reset": components["headers"]["RateLimit-Reset"];
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        data: {
+                            /** Format: uuid */
+                            id: string;
+                            /** Format: uuid */
+                            orgId: string;
+                            url: string;
+                            events: string[];
+                            /** Format: date-time */
+                            createdAt: string;
+                        }[];
+                    };
+                };
+            };
+            429: components["responses"]["Error"];
+            default: components["responses"]["Error"];
+        };
+    };
+    "webhooks.create": {
+        parameters: {
+            query?: never;
+            header?: {
+                /** @description Any unique string. Repeating the call with the same key and input within 24 hours returns the first result (with `Idempotency-Replayed: true`) instead of acting again; the same key with a different input is a 409. */
+                "Idempotency-Key"?: components["parameters"]["IdempotencyKey"];
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": {
+                    /**
+                     * Format: uri
+                     * @description An https address
+                     */
+                    url: string;
+                    /** @description Only these event types; all when absent */
+                    events?: ("campaign.created" | "campaign.published" | "campaign.status_changed" | "campaign.budget_threshold" | "creator.invited" | "creator.applied" | "creator.approved" | "creator.rejected" | "participation.activated" | "participation.suspended" | "draft.submitted" | "draft.decided" | "publication.submitted" | "publication.verified" | "publication.rejected" | "publication.metrics.updated" | "referral.link.created" | "conversion.recorded" | "commission.approved" | "commission.reversed" | "earning.created" | "payout.requested" | "payout.completed" | "payout.failed" | "order.requested" | "order.accepted" | "order.declined" | "order.delivered" | "order.revision_requested" | "order.completed" | "order.cancelled" | "review.created" | "fraud.alert_opened" | "dispute.opened" | "dispute.resolved")[];
+                };
+            };
+        };
+        responses: {
+            /** @description Success */
+            201: {
+                headers: {
+                    "RateLimit-Limit": components["headers"]["RateLimit-Limit"];
+                    "RateLimit-Remaining": components["headers"]["RateLimit-Remaining"];
+                    "RateLimit-Reset": components["headers"]["RateLimit-Reset"];
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        data: components["schemas"]["WebhookWithSecret"];
+                    };
+                };
+            };
+            429: components["responses"]["Error"];
+            default: components["responses"]["Error"];
+        };
+    };
+    "webhooks.delete": {
+        parameters: {
+            query?: never;
+            header?: {
+                /** @description Any unique string. Repeating the call with the same key and input within 24 hours returns the first result (with `Idempotency-Replayed: true`) instead of acting again; the same key with a different input is a 409. */
+                "Idempotency-Key"?: components["parameters"]["IdempotencyKey"];
+            };
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Success */
+            200: {
+                headers: {
+                    "RateLimit-Limit": components["headers"]["RateLimit-Limit"];
+                    "RateLimit-Remaining": components["headers"]["RateLimit-Remaining"];
+                    "RateLimit-Reset": components["headers"]["RateLimit-Reset"];
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        data: {
+                            /** @constant */
+                            deleted: true;
+                        };
                     };
                 };
             };
@@ -12395,6 +13301,204 @@ export interface operations {
             default: components["responses"]["Error"];
         };
     };
+    "creator.drafts.list": {
+        parameters: {
+            query?: {
+                limit?: number;
+                offset?: number;
+                campaignId?: string;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Success */
+            200: {
+                headers: {
+                    "RateLimit-Limit": components["headers"]["RateLimit-Limit"];
+                    "RateLimit-Remaining": components["headers"]["RateLimit-Remaining"];
+                    "RateLimit-Reset": components["headers"]["RateLimit-Reset"];
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        data: components["schemas"]["CreatorDraft"][];
+                        pagination: components["schemas"]["Pagination"];
+                    };
+                };
+            };
+            429: components["responses"]["Error"];
+            default: components["responses"]["Error"];
+        };
+    };
+    "creator.drafts.submit": {
+        parameters: {
+            query?: never;
+            header?: {
+                /** @description Any unique string. Repeating the call with the same key and input within 24 hours returns the first result (with `Idempotency-Replayed: true`) instead of acting again; the same key with a different input is a 409. */
+                "Idempotency-Key"?: components["parameters"]["IdempotencyKey"];
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": {
+                    /**
+                     * Format: uri
+                     * @description The video to review: an unlisted or private link, or the `url` creator.uploads.create returned
+                     */
+                    url: string;
+                    /** @description The caption planned for the post */
+                    caption?: string;
+                    hashtags?: string[];
+                    /** @description Anything the reviewer should know */
+                    note?: string;
+                    /** Format: uuid */
+                    campaignId: string;
+                    /**
+                     * @description Where it will be posted
+                     * @enum {string}
+                     */
+                    platform: "tiktok" | "instagram" | "youtube" | "facebook" | "x";
+                };
+            };
+        };
+        responses: {
+            /** @description Success */
+            201: {
+                headers: {
+                    "RateLimit-Limit": components["headers"]["RateLimit-Limit"];
+                    "RateLimit-Remaining": components["headers"]["RateLimit-Remaining"];
+                    "RateLimit-Reset": components["headers"]["RateLimit-Reset"];
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        data: components["schemas"]["CreatorDraft"];
+                    };
+                };
+            };
+            429: components["responses"]["Error"];
+            default: components["responses"]["Error"];
+        };
+    };
+    "creator.drafts.get": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Success */
+            200: {
+                headers: {
+                    "RateLimit-Limit": components["headers"]["RateLimit-Limit"];
+                    "RateLimit-Remaining": components["headers"]["RateLimit-Remaining"];
+                    "RateLimit-Reset": components["headers"]["RateLimit-Reset"];
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        data: components["schemas"]["CreatorDraft"];
+                    };
+                };
+            };
+            429: components["responses"]["Error"];
+            default: components["responses"]["Error"];
+        };
+    };
+    "creator.drafts.revise": {
+        parameters: {
+            query?: never;
+            header?: {
+                /** @description Any unique string. Repeating the call with the same key and input within 24 hours returns the first result (with `Idempotency-Replayed: true`) instead of acting again; the same key with a different input is a 409. */
+                "Idempotency-Key"?: components["parameters"]["IdempotencyKey"];
+            };
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": {
+                    /**
+                     * Format: uri
+                     * @description The video to review: an unlisted or private link, or the `url` creator.uploads.create returned
+                     */
+                    url: string;
+                    /** @description The caption planned for the post */
+                    caption?: string;
+                    hashtags?: string[];
+                    /** @description Anything the reviewer should know */
+                    note?: string;
+                };
+            };
+        };
+        responses: {
+            /** @description Success */
+            200: {
+                headers: {
+                    "RateLimit-Limit": components["headers"]["RateLimit-Limit"];
+                    "RateLimit-Remaining": components["headers"]["RateLimit-Remaining"];
+                    "RateLimit-Reset": components["headers"]["RateLimit-Reset"];
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        data: components["schemas"]["CreatorDraft"];
+                    };
+                };
+            };
+            429: components["responses"]["Error"];
+            default: components["responses"]["Error"];
+        };
+    };
+    "creator.uploads.create": {
+        parameters: {
+            query?: never;
+            header?: {
+                /** @description Any unique string. Repeating the call with the same key and input within 24 hours returns the first result (with `Idempotency-Replayed: true`) instead of acting again; the same key with a different input is a 409. */
+                "Idempotency-Key"?: components["parameters"]["IdempotencyKey"];
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": {
+                    fileName: string;
+                    /** @description Like video/mp4; the upload must send the same Content-Type */
+                    contentType: string;
+                };
+            };
+        };
+        responses: {
+            /** @description Success */
+            200: {
+                headers: {
+                    "RateLimit-Limit": components["headers"]["RateLimit-Limit"];
+                    "RateLimit-Remaining": components["headers"]["RateLimit-Remaining"];
+                    "RateLimit-Reset": components["headers"]["RateLimit-Reset"];
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        data: components["schemas"]["CreatorUpload"];
+                    };
+                };
+            };
+            429: components["responses"]["Error"];
+            default: components["responses"]["Error"];
+        };
+    };
     "creator.publications.list": {
         parameters: {
             query?: {
@@ -12462,6 +13566,11 @@ export interface operations {
                      * @description A link that supports the submission, such as an analytics screenshot
                      */
                     evidenceUrl?: string;
+                    /**
+                     * Format: uuid
+                     * @description The approved draft this clip was made from. Required when the campaign approves every publication first, or the creator's first one (422 says so)
+                     */
+                    draftId?: string;
                 };
             };
         };

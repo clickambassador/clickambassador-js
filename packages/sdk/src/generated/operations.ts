@@ -47,6 +47,11 @@ export const OPERATION_TABLE = [
   ["invitations.create","POST","/api/v1/invitations","m"],
   ["invitations.revoke","DELETE","/api/v1/invitations/{id}","mix"],
   ["invitations.resend","POST","/api/v1/invitations/{id}/resend","m"],
+  ["drafts.list","GET","/api/v1/drafts","io"],
+  ["drafts.get","GET","/api/v1/drafts/{id}","i"],
+  ["drafts.approve","POST","/api/v1/drafts/{id}/approve","m"],
+  ["drafts.request_changes","POST","/api/v1/drafts/{id}/request-changes","m"],
+  ["drafts.reject","POST","/api/v1/drafts/{id}/reject","m"],
   ["publications.list","GET","/api/v1/publications","io"],
   ["publications.review","POST","/api/v1/publications/{id}/review","m$"],
   ["publications.get","GET","/api/v1/publications/{id}","i"],
@@ -86,6 +91,9 @@ export const OPERATION_TABLE = [
   ["rules.create","POST","/api/v1/rules","m"],
   ["rules.update","PATCH","/api/v1/rules/{id}","mi"],
   ["rules.delete","DELETE","/api/v1/rules/{id}","mix"],
+  ["webhooks.list","GET","/api/v1/webhooks","i"],
+  ["webhooks.create","POST","/api/v1/webhooks","m"],
+  ["webhooks.delete","DELETE","/api/v1/webhooks/{id}","mix"],
   ["assets.list","GET","/api/v1/assets","io"],
   ["assets.create","POST","/api/v1/assets","m"],
   ["assets.upload_url","POST","/api/v1/assets/upload-url","m"],
@@ -163,6 +171,11 @@ export const OPERATION_TABLE = [
   ["creator.invitations.accept","POST","/api/v1/creator/invitations/{token}/accept","mid"],
   ["referral_links.list","GET","/api/v1/creator/referral-links","i"],
   ["referral_links.get","GET","/api/v1/creator/referral-links/{participationId}","i"],
+  ["creator.drafts.list","GET","/api/v1/creator/drafts","io"],
+  ["creator.drafts.submit","POST","/api/v1/creator/drafts","m"],
+  ["creator.drafts.get","GET","/api/v1/creator/drafts/{id}","i"],
+  ["creator.drafts.revise","POST","/api/v1/creator/drafts/{id}/revise","m"],
+  ["creator.uploads.create","POST","/api/v1/creator/uploads","m"],
   ["creator.publications.list","GET","/api/v1/creator/publications","io"],
   ["creator.publications.submit","POST","/api/v1/creator/publications","md"],
   ["creator.publications.get","GET","/api/v1/creator/publications/{id}","i"],
@@ -221,4 +234,4 @@ export const OPERATION_TABLE = [
 
 export type OperationId = (typeof OPERATION_TABLE)[number][0];
 export type DryRunOperationId = "campaigns.create" | "campaigns.publish" | "campaigns.fund" | "orders.place" | "creator.campaigns.join" | "creator.invitations.accept" | "creator.publications.submit" | "creator.payouts.request";
-export type PaginatedOperationId = "campaigns.list" | "participations.list" | "invitations.list" | "publications.list" | "conversions.list" | "conversions.events.list" | "earnings.list" | "payouts.list" | "disputes.list" | "creators.search" | "assets.list" | "orders.list" | "marketplace.campaigns.search" | "creator.campaigns.list" | "creator.publications.list" | "creator.ledger.list" | "creator.payouts.list" | "creator.orders.list" | "creator.disputes.list" | "creator.conversations.list" | "creator.notifications.list" | "public.campaigns.list" | "public.companies.list" | "public.creators.list";
+export type PaginatedOperationId = "campaigns.list" | "participations.list" | "invitations.list" | "drafts.list" | "publications.list" | "conversions.list" | "conversions.events.list" | "earnings.list" | "payouts.list" | "disputes.list" | "creators.search" | "assets.list" | "orders.list" | "marketplace.campaigns.search" | "creator.campaigns.list" | "creator.drafts.list" | "creator.publications.list" | "creator.ledger.list" | "creator.payouts.list" | "creator.orders.list" | "creator.disputes.list" | "creator.conversations.list" | "creator.notifications.list" | "public.campaigns.list" | "public.companies.list" | "public.creators.list";
