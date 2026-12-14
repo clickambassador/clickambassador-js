@@ -167,7 +167,7 @@ export interface paths {
         put?: never;
         /**
          * Compare a campaign document with the live campaign, changing nothing
-         * @description Send the campaign as you want it (the fields of campaigns.update, and `listing` as campaigns.listing.update takes it); the answer lists every field that differs, with its value now (`from`), in the document (`to`) and the operation that would make the change (`via`): campaigns.update, campaigns.terms.update for the money terms of a published clipping campaign, campaigns.listing.update, campaigns.fund or campaigns.budget.lower for the budget of a published one. Only the fields sent are compared; an object sent (`config`, `eligibility`, `brief`, `listing`) stands for the whole object, so a field it leaves out reads as removed (`to: null`). Defaults, key order and date spelling make no difference. A connected referral program is not part of the document. Needs the permission to manage campaigns. Nothing is changed, with or without dry_run; a change the campaign's status would refuse is still listed, and its operation's own dry run says so.
+         * @description Send the campaign as you want it (the fields of campaigns.update, and `listing` as campaigns.listing.update takes it); the answer lists every field that differs, with its value now (`from`), in the document (`to`) and the operation that would make the change (`via`): campaigns.update, campaigns.terms.update for the money terms of a published clipping campaign, campaigns.listing.update, campaigns.fund or campaigns.budget.lower for the budget of a published one. Only the fields sent are compared; an object sent (`config`, `eligibility`, `brief`, `listing`) stands for the whole object, so a field it leaves out reads as removed (`to: null`). With `partial: true` the document is a patch instead: inside `config`, `eligibility`, `brief` and `listing` too only the fields sent are compared, down through nested objects (path `config.cpmCentsByPlatform.tiktok`), a field left out is never a difference, and `null` asks for a field's removal; the operation in `via` still takes the whole object or field, so send it the merged value. Defaults, key order and date spelling make no difference. A connected referral program is not part of the document. Needs the permission to manage campaigns. Nothing is changed, with or without dry_run; a change the campaign's status would refuse is still listed, and its operation's own dry run says so.
          */
         post: operations["campaigns.diff"];
         delete?: never;
@@ -355,7 +355,7 @@ export interface paths {
         put?: never;
         /**
          * Cancel a campaign, optionally refunding its unspent budget at once
-         * @description Calls a campaign off before or while it runs. Creators are told, nothing more is earned, and earnings already recorded stay owed. Cannot be undone. The unspent budget returns by itself once no earning is still waiting out its hold; with `refund: true` (needs the finance.manage permission) what is unspent now is sent back in the same call and the answer's `refund` says how much and by which route. Money reserved for earnings on hold is not part of it: what remains of it after the holds returns by itself. A card refund is sent at once; the bank usually shows it within 5 to 10 business days. dry_run=true answers what would be refunded.
+         * @description Calls a campaign off before or while it runs. Creators are told, nothing more is earned, and earnings already recorded stay owed. Cannot be undone. The unspent budget returns by itself once no earning is still waiting out its hold; with `refund: true` (needs the finance.manage permission) what is unspent now is sent back in the same call and the answer's `refund` says how much and by which route. Money reserved for earnings on hold is not part of it: what remains of it after the holds returns by itself. A card refund is sent at once; the bank usually shows it within 5 to 10 business days, and the payment provider gives no arrival date, so none is returned: `refund.refunds` carries what it did answer for each payment refunded, its refund id (`providerRefundId`) and `status` at that moment. dry_run=true answers what would be refunded.
          */
         post: operations["campaigns.cancel"];
         delete?: never;
@@ -1271,7 +1271,7 @@ export interface paths {
         put?: never;
         /**
          * Return a finished campaign's unspent budget to the business
-         * @description For a completed or cancelled campaign: sends the money paid in and not earned by creators back to the original payment methods, newest payment first, and lowers the budget by the same amount. This also happens by itself once no earning of the campaign is still waiting out its hold, so calling it is only needed to get the money sooner. Answers refundedCents 0 when nothing is left. Money returns to the business, so nothing counts against the daily spending cap, but money:write is still required.
+         * @description For a completed or cancelled campaign: sends the money paid in and not earned by creators back to the original payment methods, newest payment first, and lowers the budget by the same amount. This also happens by itself once no earning of the campaign is still waiting out its hold, so calling it is only needed to get the money sooner. Answers refundedCents 0 when nothing is left. `refunds` carries the payment provider's refund id and status for each payment refunded; it gives no arrival date, so none is returned. Money returns to the business, so nothing counts against the daily spending cap, but money:write is still required.
          */
         post: operations["campaigns.refund"];
         delete?: never;
@@ -1453,7 +1453,7 @@ export interface paths {
         };
         /**
          * What the organization has scheduled: weekly report, daily digest, data push
-         * @description The weekly report's day and recipients, the daily Slack or Discord digest (which service, the hour, when it last went out and why it last failed) and the bucket the weekly data push goes to. Secrets (the webhook address, the bucket's secret key) are never returned. Needs a member who manages the organization. Reads only.
+         * @description The weekly report's day and recipients, the daily Slack or Discord digest (which service, the hour, when it last went out and why it last failed) and the bucket and the BigQuery dataset the weekly data push goes to. Secrets (the webhook address, the bucket's secret key, the service account's key) are never returned. Needs a member who manages the organization. Reads only.
          */
         get: operations["reports.settings.get"];
         put?: never;
@@ -1554,8 +1554,8 @@ export interface paths {
         get?: never;
         put?: never;
         /**
-         * Export datasets as download links, or push them to the organization's bucket now
-         * @description Needs a member who manages the organization. `destination: "link"` (default) writes each chosen dataset to Click Ambassador's file storage and answers one download address per file, good for 15 minutes (`unsupported` on a server without file storage: use exports.get). `destination: "bucket"` writes all four datasets to the bucket saved with exports.bucket.set, as `<prefix>/<Monday of this week>/<dataset>.csv`, replacing an earlier push of the week: the same push that runs by itself every week; it answers `conflict` without a saved bucket. `earnings` needs the scope finance:read and the finance.manage permission. Files are written for real, so there is no dry run. Direct delivery to BigQuery is not offered: load the CSV files from your bucket.
+         * Export datasets as download links, or push them to the organization's bucket or BigQuery dataset now
+         * @description Needs a member who manages the organization. `destination: "link"` (default) writes each chosen dataset to Click Ambassador's file storage and answers one download address per file, good for 15 minutes (`unsupported` on a server without file storage: use exports.get). `destination: "bucket"` writes all four datasets to the bucket saved with exports.bucket.set, as `<prefix>/<Monday of this week>/<dataset>.csv`, replacing an earlier push of the week: the same push that runs by itself every week; it answers `conflict` without a saved bucket. `earnings` needs the scope finance:read and the finance.manage permission. `destination: "bigquery"` loads every dataset that has rows into the BigQuery dataset saved with exports.bigquery.set, each into the table of its name (`publications`, `earnings`, `participations`, `conversions`), replacing the table's rows, with one load job per table; `loaded.tables` gives each job's id and its state when it was read once (`PENDING`, `RUNNING` or `DONE`). An error BigQuery reports at once fails the call; a job still running can fail afterwards, which only BigQuery's job history shows. It answers `conflict` without a saved dataset. Click Ambassador has not yet run this load against a real BigQuery project: the requests follow Google's documentation and are tested against a stand-in, so try it with exports.create before relying on the weekly run. Files are written for real, so there is no dry run.
          */
         post: operations["exports.create"];
         delete?: never;
@@ -1583,6 +1583,30 @@ export interface paths {
          * @description Deletes the saved bucket settings and its secret key. Nothing more is pushed; files already in the bucket are not touched.
          */
         delete: operations["exports.bucket.remove"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/exports/bigquery": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        /**
+         * Save the organization's BigQuery dataset for the weekly data load
+         * @description Every week (from Monday, UTC) each dataset of exports.get that has rows is loaded into this BigQuery dataset, into the table of its name (`publications`, `earnings`, `participations`, `conversions`): a load job per table that replaces the table's rows, with the column types detected by BigQuery from the CSV. `serviceAccountKey` is the key file (JSON) of a Google service account that may create load jobs in the project (role BigQuery Job User) and write the dataset's tables (BigQuery Data Editor on the dataset); the dataset must exist. Only its `client_email` and `private_key` are kept, encrypted, and the key is never returned; leave it out to keep the saved one. Click Ambassador calls oauth2.googleapis.com and bigquery.googleapis.com and no other address, whatever the key file names. Saving does not contact Google: exports.create with `destination: "bigquery"` loads now and proves the settings. A load that fails is told to the organization's managers and shown as `lastError`. Click Ambassador has not yet run this load against a real BigQuery project: the requests follow Google's documentation and are tested against a stand-in, so try it with exports.create before relying on the weekly run. Needs a member who manages the organization. Free.
+         */
+        put: operations["exports.bigquery.set"];
+        post?: never;
+        /**
+         * Forget the organization's BigQuery dataset and stop the weekly load
+         * @description Deletes the saved project, dataset and service-account key. Nothing more is loaded; tables already in BigQuery are not touched.
+         */
+        delete: operations["exports.bigquery.remove"];
         options?: never;
         head?: never;
         patch?: never;
@@ -2791,7 +2815,7 @@ export interface paths {
         put?: never;
         /**
          * Start verifying the organization by its website's domain
-         * @description Returns a DNS TXT record to create on the domain of the organization's website (set `website` first). Once it is there, call organization.verification.check. Calling this again for the same domain returns the same record; changing the website afterwards ends the check and a verification made this way. The only method here is DNS. Needs a member who manages the organization. Free.
+         * @description Returns a DNS TXT record to create on the domain of the organization's website (set `website` first). Once it is there, call organization.verification.check. Calling this again for the same domain returns the same record; changing the website afterwards ends the check and a verification made this way. The only method here is DNS. Needs a member who manages the organization. Free. There is no dry run: the record's value is made and stored by this call, and one from a call that stores nothing would never verify.
          */
         post: operations["organization.verification.start"];
         delete?: never;
@@ -4831,7 +4855,7 @@ export interface components {
             /** @description True when the document changes nothing */
             same: boolean;
             changes: {
-                /** @description `name`, or `config.cpmCents` for a field of an object */
+                /** @description `name`, or `config.cpmCents` for a field of an object; deeper with `partial`, like `config.cpmCentsByPlatform.tiktok` */
                 path: string;
                 /** @description On the campaign now; null when absent */
                 from: (number | string | boolean | {
@@ -5817,6 +5841,17 @@ export interface components {
                 /** @description Why the last push failed; null after a success */
                 lastError: string | null;
             } | null;
+            /** @description The organization's BigQuery dataset for the weekly load; null when none. The service account's key is never returned */
+            exportBigquery: {
+                projectId: string;
+                dataset: string;
+                /** @description The service account that loads the data */
+                clientEmail: string;
+                /** @description The Monday of the last week loaded */
+                lastPushedWeek: string | null;
+                /** @description Why the last load failed; null after a success */
+                lastError: string | null;
+            } | null;
         };
         DatasetExport: {
             /** @enum {string} */
@@ -5839,6 +5874,20 @@ export interface components {
                 bucket: string;
                 /** @description The objects written */
                 keys: string[];
+            };
+            /** @description For `bigquery` */
+            loaded?: {
+                projectId: string;
+                dataset: string;
+                /** @description One per dataset that has rows; a dataset without rows is not loaded */
+                tables: {
+                    /** @enum {string} */
+                    table: "publications" | "earnings" | "participations" | "conversions";
+                    /** @description The BigQuery load job */
+                    jobId: string;
+                    /** @description The job's state when read once after it was started: PENDING, RUNNING or DONE */
+                    state: string;
+                }[];
             };
         };
         CreatorSearchResult: {
@@ -11838,7 +11887,14 @@ export interface operations {
                     currency?: string;
                     /** @description Integer cents */
                     budgetCents?: number;
-                    /** @description The whole listing, as campaigns.listing.update takes it */
+                    /**
+                     * @description The whole listing, as campaigns.listing.update takes it; with `partial`, the fields of it to compare
+                     * @example {
+                     *       "highlights": [
+                     *         "Paid weekly"
+                     *       ]
+                     *     }
+                     */
                     listing?: {
                         /**
                          * @default {
@@ -11922,7 +11978,14 @@ export interface operations {
                         welcomeMessage?: string;
                         /** @default [] */
                         perks?: string[];
+                    } & {
+                        [key: string]: unknown;
                     };
+                    /**
+                     * @description Compare only the fields present in the document, at every depth of `config`, `eligibility`, `brief` and `listing`
+                     * @default false
+                     */
+                    partial?: boolean;
                 };
             };
         };
@@ -12664,6 +12727,15 @@ export interface operations {
                                 route: "original_payment_method" | "test_money" | "none";
                                 /** @description Still set aside for earnings recorded and not yet paid; not refunded */
                                 reservedCents: number;
+                                /** @description What the payment provider answered for each payment refunded: its refund id and status. Absent in a dry run and when the refund could not be sent; empty for test money */
+                                refunds?: {
+                                    /** @description The provider's id of the refund (Stripe: re_...) */
+                                    providerRefundId: string;
+                                    /** @description As the provider reported it when the refund was made: Stripe says `pending`, `succeeded`, `requires_action`, `failed` or `canceled`. It is not updated afterwards */
+                                    status: string | null;
+                                    /** @description Integer cents sent back to that payment */
+                                    amountCents: number;
+                                }[];
                                 /** @description The campaign is cancelled but the refund could not be sent now; it is retried by itself */
                                 error?: string;
                             };
@@ -14953,6 +15025,15 @@ export interface operations {
                         data: {
                             /** @description Integer cents */
                             refundedCents: number;
+                            /** @description One entry per card or bank payment refunded at the payment provider, newest payment first. Empty for test money and when nothing was sent */
+                            refunds: {
+                                /** @description The provider's id of the refund (Stripe: re_...) */
+                                providerRefundId: string;
+                                /** @description As the provider reported it when the refund was made: Stripe says `pending`, `succeeded`, `requires_action`, `failed` or `canceled`. It is not updated afterwards */
+                                status: string | null;
+                                /** @description Integer cents sent back to that payment */
+                                amountCents: number;
+                            }[];
                         };
                     };
                 };
@@ -15479,7 +15560,7 @@ export interface operations {
             content: {
                 "application/json": {
                     /**
-                     * @description For `link`; a bucket push always writes all four
+                     * @description For `link`; a bucket push always writes all four, a BigQuery load every one that has rows
                      * @default [
                      *       "publications",
                      *       "earnings",
@@ -15492,7 +15573,7 @@ export interface operations {
                      * @default link
                      * @enum {string}
                      */
-                    destination?: "link" | "bucket";
+                    destination?: "link" | "bucket" | "bigquery";
                 };
             };
         };
@@ -15567,6 +15648,83 @@ export interface operations {
         };
     };
     "exports.bucket.remove": {
+        parameters: {
+            query?: {
+                /** @description Validate and answer as the real call would, changing nothing. The response carries `X-Dry-Run: true` and status 200. */
+                dry_run?: components["parameters"]["DryRun"];
+            };
+            header?: {
+                /** @description Any unique string. Repeating the call with the same key and input within 24 hours returns the first result (with `Idempotency-Replayed: true`) instead of acting again; the same key with a different input is a 409. */
+                "Idempotency-Key"?: components["parameters"]["IdempotencyKey"];
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Success */
+            200: {
+                headers: {
+                    "RateLimit-Limit": components["headers"]["RateLimit-Limit"];
+                    "RateLimit-Remaining": components["headers"]["RateLimit-Remaining"];
+                    "RateLimit-Reset": components["headers"]["RateLimit-Reset"];
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        data: components["schemas"]["ReportingSettings"];
+                    };
+                };
+            };
+            429: components["responses"]["Error"];
+            default: components["responses"]["Error"];
+        };
+    };
+    "exports.bigquery.set": {
+        parameters: {
+            query?: {
+                /** @description Validate and answer as the real call would, changing nothing. The response carries `X-Dry-Run: true` and status 200. */
+                dry_run?: components["parameters"]["DryRun"];
+            };
+            header?: {
+                /** @description Any unique string. Repeating the call with the same key and input within 24 hours returns the first result (with `Idempotency-Replayed: true`) instead of acting again; the same key with a different input is a 409. */
+                "Idempotency-Key"?: components["parameters"]["IdempotencyKey"];
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": {
+                    /** @description The Google Cloud project id, like acme-analytics */
+                    projectId: string;
+                    /** @description The BigQuery dataset, which must exist */
+                    dataset: string;
+                    /** @description The service account's key file, the JSON text as Google gave it. Required the first time */
+                    serviceAccountKey?: string;
+                };
+            };
+        };
+        responses: {
+            /** @description Success */
+            200: {
+                headers: {
+                    "RateLimit-Limit": components["headers"]["RateLimit-Limit"];
+                    "RateLimit-Remaining": components["headers"]["RateLimit-Remaining"];
+                    "RateLimit-Reset": components["headers"]["RateLimit-Reset"];
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        data: components["schemas"]["ReportingSettings"];
+                    };
+                };
+            };
+            429: components["responses"]["Error"];
+            default: components["responses"]["Error"];
+        };
+    };
+    "exports.bigquery.remove": {
         parameters: {
             query?: {
                 /** @description Validate and answer as the real call would, changing nothing. The response carries `X-Dry-Run: true` and status 200. */
@@ -18830,10 +18988,7 @@ export interface operations {
     };
     "organization.verification.start": {
         parameters: {
-            query?: {
-                /** @description Validate and answer as the real call would, changing nothing. The response carries `X-Dry-Run: true` and status 200. */
-                dry_run?: components["parameters"]["DryRun"];
-            };
+            query?: never;
             header?: {
                 /** @description Any unique string. Repeating the call with the same key and input within 24 hours returns the first result (with `Idempotency-Replayed: true`) instead of acting again; the same key with a different input is a 409. */
                 "Idempotency-Key"?: components["parameters"]["IdempotencyKey"];

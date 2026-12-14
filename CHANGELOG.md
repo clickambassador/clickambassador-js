@@ -3,6 +3,21 @@
 All three packages are released together under one version. Format: [Keep a Changelog](https://keepachangelog.com);
 versions follow [semver](https://semver.org).
 
+## 0.1.7 - 2026-12-14
+
+Generated from the current API document (282 operations).
+
+### Added
+
+- BigQuery as an export destination: `exports.bigquery.set` and `exports.bigquery.remove`, and `exports.create` with
+  `destination: "bigquery"`.
+- `campaigns.diff` takes `partial: true` to compare only the fields sent.
+- `campaigns.cancel` with `refund` and `campaigns.refund` answer each refund's provider id and status.
+
+### Changed
+
+- `organization.verification.start` no longer takes a dry run: the DNS record it answers has to be stored to be checked.
+
 ## 0.1.6 - 2026-12-14
 
 Generated from the current API document (280 operations).

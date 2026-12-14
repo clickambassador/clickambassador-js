@@ -103,7 +103,7 @@ export interface Resources {
     /**
      * Compare a campaign document with the live campaign, changing nothing
      *
-     * Send the campaign as you want it (the fields of campaigns.update, and `listing` as campaigns.listing.update takes it); the answer lists every field that differs, with its value now (`from`), in the document (`to`) and the operation that would make the change (`via`): campaigns.update, campaigns.terms.update for the money terms of a published clipping campaign, campaigns.listing.update, campaigns.fund or campaigns.budget.lower for the budget of a published one. Only the fields sent are compared; an object sent (`config`, `eligibility`, `brief`, `listing`) stands for the whole object, so a field it leaves out reads as removed (`to: null`). Defaults, key order and date spelling make no difference. A connected referral program is not part of the document. Needs the permission to manage campaigns. Nothing is changed, with or without dry_run; a change the campaign's status would refuse is still listed, and its operation's own dry run says so.
+     * Send the campaign as you want it (the fields of campaigns.update, and `listing` as campaigns.listing.update takes it); the answer lists every field that differs, with its value now (`from`), in the document (`to`) and the operation that would make the change (`via`): campaigns.update, campaigns.terms.update for the money terms of a published clipping campaign, campaigns.listing.update, campaigns.fund or campaigns.budget.lower for the budget of a published one. Only the fields sent are compared; an object sent (`config`, `eligibility`, `brief`, `listing`) stands for the whole object, so a field it leaves out reads as removed (`to: null`). With `partial: true` the document is a patch instead: inside `config`, `eligibility`, `brief` and `listing` too only the fields sent are compared, down through nested objects (path `config.cpmCentsByPlatform.tiktok`), a field left out is never a difference, and `null` asks for a field's removal; the operation in `via` still takes the whole object or field, so send it the merged value. Defaults, key order and date spelling make no difference. A connected referral program is not part of the document. Needs the permission to manage campaigns. Nothing is changed, with or without dry_run; a change the campaign's status would refuse is still listed, and its operation's own dry run says so.
      *
      * `POST /api/v1/campaigns/{id}/diff` · business token, scope campaigns:read
      */
@@ -213,7 +213,7 @@ export interface Resources {
     /**
      * Cancel a campaign, optionally refunding its unspent budget at once
      *
-     * Calls a campaign off before or while it runs. Creators are told, nothing more is earned, and earnings already recorded stay owed. Cannot be undone. The unspent budget returns by itself once no earning is still waiting out its hold; with `refund: true` (needs the finance.manage permission) what is unspent now is sent back in the same call and the answer's `refund` says how much and by which route. Money reserved for earnings on hold is not part of it: what remains of it after the holds returns by itself. A card refund is sent at once; the bank usually shows it within 5 to 10 business days. dry_run=true answers what would be refunded.
+     * Calls a campaign off before or while it runs. Creators are told, nothing more is earned, and earnings already recorded stay owed. Cannot be undone. The unspent budget returns by itself once no earning is still waiting out its hold; with `refund: true` (needs the finance.manage permission) what is unspent now is sent back in the same call and the answer's `refund` says how much and by which route. Money reserved for earnings on hold is not part of it: what remains of it after the holds returns by itself. A card refund is sent at once; the bank usually shows it within 5 to 10 business days, and the payment provider gives no arrival date, so none is returned: `refund.refunds` carries what it did answer for each payment refunded, its refund id (`providerRefundId`) and `status` at that moment. dry_run=true answers what would be refunded.
      *
      * `POST /api/v1/campaigns/{id}/cancel` · business token, scope campaigns:write · destructive
      */
@@ -301,7 +301,7 @@ export interface Resources {
     /**
      * Return a finished campaign's unspent budget to the business
      *
-     * For a completed or cancelled campaign: sends the money paid in and not earned by creators back to the original payment methods, newest payment first, and lowers the budget by the same amount. This also happens by itself once no earning of the campaign is still waiting out its hold, so calling it is only needed to get the money sooner. Answers refundedCents 0 when nothing is left. Money returns to the business, so nothing counts against the daily spending cap, but money:write is still required.
+     * For a completed or cancelled campaign: sends the money paid in and not earned by creators back to the original payment methods, newest payment first, and lowers the budget by the same amount. This also happens by itself once no earning of the campaign is still waiting out its hold, so calling it is only needed to get the money sooner. Answers refundedCents 0 when nothing is left. `refunds` carries the payment provider's refund id and status for each payment refunded; it gives no arrival date, so none is returned. Money returns to the business, so nothing counts against the daily spending cap, but money:write is still required.
      *
      * `POST /api/v1/campaigns/{id}/refund` · business token, scope finance:write + money:write · moves money
      */
@@ -730,7 +730,7 @@ export interface Resources {
       /**
        * What the organization has scheduled: weekly report, daily digest, data push
        *
-       * The weekly report's day and recipients, the daily Slack or Discord digest (which service, the hour, when it last went out and why it last failed) and the bucket the weekly data push goes to. Secrets (the webhook address, the bucket's secret key) are never returned. Needs a member who manages the organization. Reads only.
+       * The weekly report's day and recipients, the daily Slack or Discord digest (which service, the hour, when it last went out and why it last failed) and the bucket and the BigQuery dataset the weekly data push goes to. Secrets (the webhook address, the bucket's secret key, the service account's key) are never returned. Needs a member who manages the organization. Reads only.
        *
        * `GET /api/v1/reports/settings` · business token, scope organization:read
        */
@@ -775,9 +775,9 @@ export interface Resources {
      */
     get: Method<"exports.get">;
     /**
-     * Export datasets as download links, or push them to the organization's bucket now
+     * Export datasets as download links, or push them to the organization's bucket or BigQuery dataset now
      *
-     * Needs a member who manages the organization. `destination: "link"` (default) writes each chosen dataset to Click Ambassador's file storage and answers one download address per file, good for 15 minutes (`unsupported` on a server without file storage: use exports.get). `destination: "bucket"` writes all four datasets to the bucket saved with exports.bucket.set, as `<prefix>/<Monday of this week>/<dataset>.csv`, replacing an earlier push of the week: the same push that runs by itself every week; it answers `conflict` without a saved bucket. `earnings` needs the scope finance:read and the finance.manage permission. Files are written for real, so there is no dry run. Direct delivery to BigQuery is not offered: load the CSV files from your bucket.
+     * Needs a member who manages the organization. `destination: "link"` (default) writes each chosen dataset to Click Ambassador's file storage and answers one download address per file, good for 15 minutes (`unsupported` on a server without file storage: use exports.get). `destination: "bucket"` writes all four datasets to the bucket saved with exports.bucket.set, as `<prefix>/<Monday of this week>/<dataset>.csv`, replacing an earlier push of the week: the same push that runs by itself every week; it answers `conflict` without a saved bucket. `earnings` needs the scope finance:read and the finance.manage permission. `destination: "bigquery"` loads every dataset that has rows into the BigQuery dataset saved with exports.bigquery.set, each into the table of its name (`publications`, `earnings`, `participations`, `conversions`), replacing the table's rows, with one load job per table; `loaded.tables` gives each job's id and its state when it was read once (`PENDING`, `RUNNING` or `DONE`). An error BigQuery reports at once fails the call; a job still running can fail afterwards, which only BigQuery's job history shows. It answers `conflict` without a saved dataset. Click Ambassador has not yet run this load against a real BigQuery project: the requests follow Google's documentation and are tested against a stand-in, so try it with exports.create before relying on the weekly run. Files are written for real, so there is no dry run.
      *
      * `POST /api/v1/exports` · business token, scope analytics:read
      */
@@ -799,6 +799,24 @@ export interface Resources {
        * `DELETE /api/v1/exports/bucket` · business token, scope organization:write · destructive
        */
       remove: Method<"exports.bucket.remove">;
+    };
+    bigquery: {
+      /**
+       * Save the organization's BigQuery dataset for the weekly data load
+       *
+       * Every week (from Monday, UTC) each dataset of exports.get that has rows is loaded into this BigQuery dataset, into the table of its name (`publications`, `earnings`, `participations`, `conversions`): a load job per table that replaces the table's rows, with the column types detected by BigQuery from the CSV. `serviceAccountKey` is the key file (JSON) of a Google service account that may create load jobs in the project (role BigQuery Job User) and write the dataset's tables (BigQuery Data Editor on the dataset); the dataset must exist. Only its `client_email` and `private_key` are kept, encrypted, and the key is never returned; leave it out to keep the saved one. Click Ambassador calls oauth2.googleapis.com and bigquery.googleapis.com and no other address, whatever the key file names. Saving does not contact Google: exports.create with `destination: "bigquery"` loads now and proves the settings. A load that fails is told to the organization's managers and shown as `lastError`. Click Ambassador has not yet run this load against a real BigQuery project: the requests follow Google's documentation and are tested against a stand-in, so try it with exports.create before relying on the weekly run. Needs a member who manages the organization. Free.
+       *
+       * `PUT /api/v1/exports/bigquery` · business token, scope organization:write
+       */
+      set: Method<"exports.bigquery.set">;
+      /**
+       * Forget the organization's BigQuery dataset and stop the weekly load
+       *
+       * Deletes the saved project, dataset and service-account key. Nothing more is loaded; tables already in BigQuery are not touched.
+       *
+       * `DELETE /api/v1/exports/bigquery` · business token, scope organization:write · destructive
+       */
+      remove: Method<"exports.bigquery.remove">;
     };
   };
   creators: {
@@ -1514,7 +1532,7 @@ export interface Resources {
       /**
        * Start verifying the organization by its website's domain
        *
-       * Returns a DNS TXT record to create on the domain of the organization's website (set `website` first). Once it is there, call organization.verification.check. Calling this again for the same domain returns the same record; changing the website afterwards ends the check and a verification made this way. The only method here is DNS. Needs a member who manages the organization. Free.
+       * Returns a DNS TXT record to create on the domain of the organization's website (set `website` first). Once it is there, call organization.verification.check. Calling this again for the same domain returns the same record; changing the website afterwards ends the check and a verification made this way. The only method here is DNS. Needs a member who manages the organization. Free. There is no dry run: the record's value is made and stored by this call, and one from a call that stores nothing would never verify.
        *
        * `POST /api/v1/organization/verification` · business token, scope organization:write
        */
