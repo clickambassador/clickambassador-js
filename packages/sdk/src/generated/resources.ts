@@ -95,7 +95,7 @@ export interface Resources {
     /**
      * Update a draft, paused or budget-exhausted campaign
      *
-     * Changes the fields sent and leaves the rest. Only a draft, paused or budget-exhausted campaign can be edited; a running one must be paused first (campaigns.pause). After publishing, `config` is fixed here: rates, caps and the other money terms of a clipping campaign change with campaigns.terms.update, on a running campaign too. The one exception is `{"config": {"onBudgetExhausted": "pause" | "end"}}` sent alone: it changes on any published campaign, running too, and `end` on a campaign whose budget is already used up completes it at once. Two more travel alone the same way: `{"config": {"funding": {"autoTopUp": {belowCents, amountCents, maxPerMonthCents?}}}}` (or `autoTopUp: null` to switch it off) changes the automatic top-up of a rolling-funded campaign in any published status, running too, and nothing else of `funding`; `{"config": {"controls": [...]}}` replaces the rules of a published ambassador campaign while it is paused or budget-exhausted (a clipping campaign's controls change with campaigns.terms.update). A connected program's credentials cannot be written here.
+     * Changes the fields sent and leaves the rest. Only a draft, paused or budget-exhausted campaign can be edited; a running one must be paused first (campaigns.pause). After publishing, `config` is fixed here: rates, caps and the other money terms of a clipping campaign change with campaigns.terms.update, on a running campaign too. The one exception is `{"config": {"onBudgetExhausted": "pause" | "end"}}` sent alone: it changes on any published campaign, running too, and `end` on a campaign whose budget is already used up completes it at once. Two more travel alone the same way: `{"config": {"funding": {"autoTopUp": {belowCents, amountCents, maxPerMonthCents?}}}}` (or `autoTopUp: null` to switch it off) changes the automatic top-up of a rolling-funded campaign in any published status, running too, and nothing else of `funding`; `{"config": {"controls": [...]}}` replaces the rules of a published ambassador campaign while it is paused or budget-exhausted (a clipping campaign's controls change with campaigns.terms.update). Not terms, so they change on a scheduled or running campaign too, alone or together: `name`, `description`, `listed`, and `accessMode` when the change tightens access (public to application or invite_only, application to invite_only; loosening is refused); creators who joined keep their place and pending applications stay pending. A connected program's credentials cannot be written here.
      *
      * `PATCH /api/v1/campaigns/{id}` · business token, scope campaigns:write
      */
@@ -246,7 +246,7 @@ export interface Resources {
       /**
        * Replace a campaign's listing
        *
-       * Replaces the whole listing with what is sent (read it first with campaigns.listing.get and send it back changed). Images are given as https addresses: cover and up to 8 gallery images. Allowed in every status except archived, also while the campaign runs; it never changes the terms creators agreed to. Free.
+       * Replaces the whole listing with what is sent (read it first with campaigns.listing.get and send it back changed). `headline` and `summary` are shown on the card and the campaign page in place of the campaign's name and description. Images are given as https addresses: cover and up to 8 gallery images. Allowed in every status except archived, also while the campaign runs; it never changes the terms creators agreed to. Free.
        *
        * `PUT /api/v1/campaigns/{id}/listing` · business token, scope campaigns:write
        */
@@ -2428,7 +2428,7 @@ export interface Resources {
       /**
        * Browse campaigns open to creators
        *
-       * The public marketplace: running campaigns anyone may join or apply to, from organizations in good standing. Invite-only and unpublished campaigns never appear. Needs no credentials. A creator token gets the same list with its own participation status and more filters from marketplace.campaigns.search.
+       * The public marketplace: running campaigns anyone may join or apply to, from organizations in good standing. Invite-only, unpublished and unlisted campaigns never appear, and a referral program that is part of a clipping campaign is shown inside that one (`headline.referral`), not as its own entry. Needs no credentials. A creator token gets the same list with its own participation status and more filters from marketplace.campaigns.search.
        *
        * `GET /api/v1/public/campaigns` · no credentials
        */
@@ -2436,7 +2436,7 @@ export interface Resources {
       /**
        * One public campaign: brief, terms and requirements
        *
-       * The offer page of a listed campaign: the brief, what a creator earns, who qualifies, application questions and perks. A campaign that is not publicly listed reads as not found. Needs no credentials.
+       * The offer page of a listed campaign: the brief, what a creator earns, who qualifies, application questions and perks. Also opens an unlisted campaign (`listed: false`) and a referral program shown inside a clipping campaign (`headline.partOf`). A campaign that is not running, or is invite-only, reads as not found. Needs no credentials.
        *
        * `GET /api/v1/public/campaigns/{id}` · no credentials
        */

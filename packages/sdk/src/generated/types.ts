@@ -151,7 +151,7 @@ export interface paths {
         head?: never;
         /**
          * Update a draft, paused or budget-exhausted campaign
-         * @description Changes the fields sent and leaves the rest. Only a draft, paused or budget-exhausted campaign can be edited; a running one must be paused first (campaigns.pause). After publishing, `config` is fixed here: rates, caps and the other money terms of a clipping campaign change with campaigns.terms.update, on a running campaign too. The one exception is `{"config": {"onBudgetExhausted": "pause" | "end"}}` sent alone: it changes on any published campaign, running too, and `end` on a campaign whose budget is already used up completes it at once. Two more travel alone the same way: `{"config": {"funding": {"autoTopUp": {belowCents, amountCents, maxPerMonthCents?}}}}` (or `autoTopUp: null` to switch it off) changes the automatic top-up of a rolling-funded campaign in any published status, running too, and nothing else of `funding`; `{"config": {"controls": [...]}}` replaces the rules of a published ambassador campaign while it is paused or budget-exhausted (a clipping campaign's controls change with campaigns.terms.update). A connected program's credentials cannot be written here.
+         * @description Changes the fields sent and leaves the rest. Only a draft, paused or budget-exhausted campaign can be edited; a running one must be paused first (campaigns.pause). After publishing, `config` is fixed here: rates, caps and the other money terms of a clipping campaign change with campaigns.terms.update, on a running campaign too. The one exception is `{"config": {"onBudgetExhausted": "pause" | "end"}}` sent alone: it changes on any published campaign, running too, and `end` on a campaign whose budget is already used up completes it at once. Two more travel alone the same way: `{"config": {"funding": {"autoTopUp": {belowCents, amountCents, maxPerMonthCents?}}}}` (or `autoTopUp: null` to switch it off) changes the automatic top-up of a rolling-funded campaign in any published status, running too, and nothing else of `funding`; `{"config": {"controls": [...]}}` replaces the rules of a published ambassador campaign while it is paused or budget-exhausted (a clipping campaign's controls change with campaigns.terms.update). Not terms, so they change on a scheduled or running campaign too, alone or together: `name`, `description`, `listed`, and `accessMode` when the change tightens access (public to application or invite_only, application to invite_only; loosening is refused); creators who joined keep their place and pending applications stay pending. A connected program's credentials cannot be written here.
          */
         patch: operations["campaigns.update"];
         trace?: never;
@@ -418,7 +418,7 @@ export interface paths {
         get: operations["campaigns.listing.get"];
         /**
          * Replace a campaign's listing
-         * @description Replaces the whole listing with what is sent (read it first with campaigns.listing.get and send it back changed). Images are given as https addresses: cover and up to 8 gallery images. Allowed in every status except archived, also while the campaign runs; it never changes the terms creators agreed to. Free.
+         * @description Replaces the whole listing with what is sent (read it first with campaigns.listing.get and send it back changed). `headline` and `summary` are shown on the card and the campaign page in place of the campaign's name and description. Images are given as https addresses: cover and up to 8 gallery images. Allowed in every status except archived, also while the campaign runs; it never changes the terms creators agreed to. Free.
          */
         put: operations["campaigns.listing.update"];
         post?: never;
@@ -4457,7 +4457,7 @@ export interface paths {
         };
         /**
          * Browse campaigns open to creators
-         * @description The public marketplace: running campaigns anyone may join or apply to, from organizations in good standing. Invite-only and unpublished campaigns never appear. Needs no credentials. A creator token gets the same list with its own participation status and more filters from marketplace.campaigns.search.
+         * @description The public marketplace: running campaigns anyone may join or apply to, from organizations in good standing. Invite-only, unpublished and unlisted campaigns never appear, and a referral program that is part of a clipping campaign is shown inside that one (`headline.referral`), not as its own entry. Needs no credentials. A creator token gets the same list with its own participation status and more filters from marketplace.campaigns.search.
          */
         get: operations["public.campaigns.list"];
         put?: never;
@@ -4477,7 +4477,7 @@ export interface paths {
         };
         /**
          * One public campaign: brief, terms and requirements
-         * @description The offer page of a listed campaign: the brief, what a creator earns, who qualifies, application questions and perks. A campaign that is not publicly listed reads as not found. Needs no credentials.
+         * @description The offer page of a listed campaign: the brief, what a creator earns, who qualifies, application questions and perks. Also opens an unlisted campaign (`listed: false`) and a referral program shown inside a clipping campaign (`headline.partOf`). A campaign that is not running, or is invite-only, reads as not found. Needs no credentials.
          */
         get: operations["public.campaigns.get"];
         put?: never;
@@ -4724,8 +4724,182 @@ export interface components {
             tagline: string | null;
             accentColor: string | null;
             featuredCampaignId: string | null;
-            page: unknown;
-            verification: unknown | null;
+            /** @description The company page's sections, media, theme, sharing settings and brand guidelines */
+            page: {
+                /**
+                 * @default {
+                 *       "order": [],
+                 *       "hidden": []
+                 *     }
+                 */
+                sections: {
+                    /**
+                     * @description Sections in the order the page shows them; ones left out follow in the usual order
+                     * @default []
+                     */
+                    order: ("campaigns" | "about" | "values" | "results" | "creators" | "gallery" | "faq" | "press" | "guidelines" | "contact")[];
+                    /**
+                     * @description Sections the page leaves out. `campaigns` is always shown
+                     * @default []
+                     */
+                    hidden: ("campaigns" | "about" | "values" | "results" | "creators" | "gallery" | "faq" | "press" | "guidelines" | "contact")[];
+                };
+                /** @description Plain text. A blank line starts a paragraph; a line starting with `## ` is a heading */
+                about?: string;
+                /**
+                 * @description Why creators work with the company: none, or 3 to 6 cards
+                 * @default []
+                 */
+                values: {
+                    /** @enum {string} */
+                    icon: "dollar" | "bolt" | "clock" | "shield" | "heart" | "star" | "users" | "chart" | "message" | "globe";
+                    title: string;
+                    text: string;
+                }[];
+                /** @default [] */
+                faq: {
+                    question: string;
+                    answer: string;
+                }[];
+                /** @default [] */
+                gallery: {
+                    /**
+                     * @default image
+                     * @enum {string}
+                     */
+                    type: "image" | "video";
+                    /**
+                     * Format: uri
+                     * @description An address you host, or the `url` assets.upload_url returned. A video: an uploaded file, or a YouTube or TikTok link
+                     */
+                    url: string;
+                    caption?: string;
+                }[];
+                /**
+                 * @description "As seen on": where the company was written about
+                 * @default []
+                 */
+                press: {
+                    name: string;
+                    /** Format: uri */
+                    url: string;
+                    /** Format: uri */
+                    logoUrl?: string;
+                }[];
+                /** @default [] */
+                contact: {
+                    /** @description Like Email or Discord */
+                    label: string;
+                    /** @description An email address or a link */
+                    value: string;
+                }[];
+                /**
+                 * @description Campaigns of this organization pinned to the top of the page, in this order, while they are listed
+                 * @default []
+                 */
+                featuredCampaignIds: string[];
+                /**
+                 * @description Which computed figures the page shows. Each appears only once there are enough records behind it
+                 * @default [
+                 *       "totalPaid",
+                 *       "clipsVerified",
+                 *       "averageCpm",
+                 *       "payoutDays",
+                 *       "draftSla"
+                 *     ]
+                 */
+                stats: ("totalPaid" | "clipsVerified" | "averageCpm" | "payoutDays" | "draftSla")[];
+                /**
+                 * Format: uri
+                 * @description A video in place of the cover: an uploaded MP4 (assets.upload_url), or a YouTube or TikTok link
+                 */
+                videoUrl?: string;
+                /** @description With the accent colour, shades the band behind the page header */
+                secondaryColor?: string;
+                /**
+                 * Format: uri
+                 * @description The logo shown to visitors whose device uses a dark theme
+                 */
+                logoDarkUrl?: string;
+                /** @description The point of the cover image that stays in view when it is cropped, in percent from the left and from the top */
+                coverFocus?: {
+                    x: number;
+                    y: number;
+                };
+                /**
+                 * Format: uri
+                 * @description A cover cropped for phones, shown in place of the cover on screens narrower than 640 px
+                 */
+                coverMobileUrl?: string;
+                /**
+                 * @default {
+                 *       "buttons": "rounded",
+                 *       "headings": "heavy"
+                 *     }
+                 */
+                theme: {
+                    /**
+                     * @description Corners of the page's buttons: rounded, pill or square
+                     * @default rounded
+                     * @enum {string}
+                     */
+                    buttons: "rounded" | "pill" | "square";
+                    /**
+                     * @description How the page's headings are set in the one font the site ships: heavy (extra bold), medium (semibold) or caps (capitals)
+                     * @default heavy
+                     * @enum {string}
+                     */
+                    headings: "heavy" | "medium" | "caps";
+                };
+                /**
+                 * @default {
+                 *       "noindex": false
+                 *     }
+                 */
+                seo: {
+                    title?: string;
+                    description?: string;
+                    /**
+                     * Format: uri
+                     * @description The picture a shared link shows; the cover otherwise
+                     */
+                    imageUrl?: string;
+                    /**
+                     * @description Asks search engines not to list the company page
+                     * @default false
+                     */
+                    noindex: boolean;
+                };
+                /**
+                 * @description Brand guidelines, shown on the company page and linked from every campaign's brief
+                 * @default {
+                 *       "dos": [],
+                 *       "donts": [],
+                 *       "approvedClaims": [],
+                 *       "bannedClaims": []
+                 *     }
+                 */
+                guidelines: {
+                    /** @default [] */
+                    dos: string[];
+                    /** @default [] */
+                    donts: string[];
+                    /** @default [] */
+                    approvedClaims: string[];
+                    /** @default [] */
+                    bannedClaims: string[];
+                };
+            } & {
+                [key: string]: unknown;
+            };
+            verification: ({
+                /** @enum {string} */
+                method?: "dns";
+                domain?: string;
+                token?: string;
+            } & {
+                [key: string]: unknown;
+            }) | null;
             country: string | null;
             contactEmail: string | null;
             platformFeeBps: number | null;
@@ -4803,21 +4977,725 @@ export interface components {
             sandbox: boolean;
             /** @enum {string} */
             accessMode: "public" | "application" | "invite_only";
+            listed: boolean;
             startsAt: string | null;
             endsAt: string | null;
             platforms: string[];
             industry: string | null;
+            /**
+             * @description Who may join. Every field is optional; an empty object lets anyone in
+             * @example {
+             *       "countries": [
+             *         "US",
+             *         "CA"
+             *       ],
+             *       "minFollowers": 1000,
+             *       "requireVerifiedAccount": true
+             *     }
+             */
             eligibility: {
+                /**
+                 * @description ISO 3166-1 alpha-2 codes creators must be in; empty means worldwide
+                 * @default []
+                 */
+                countries: string[];
+                /**
+                 * @description Platforms a creator needs a connected account on; empty means the campaign's platforms
+                 * @default []
+                 */
+                platforms: ("tiktok" | "instagram" | "youtube" | "facebook" | "x")[];
+                /** @description Followers needed on one connected account; 0, null or absent means no minimum */
+                minFollowers?: number | null;
+                /**
+                 * @description Category slugs from public.categories.list the creator must work in; empty means any
+                 * @default []
+                 */
+                categories: string[];
+                /**
+                 * @description Only creators with a verified social account
+                 * @default false
+                 */
+                requireVerifiedAccount: boolean;
+                /**
+                 * @description Public campaigns: hold joiners until a member approves them
+                 * @default false
+                 */
+                requireApproval: boolean;
+                /**
+                 * @description Application campaigns: accept eligible applicants without review
+                 * @default false
+                 */
+                autoApprove: boolean;
+                /** @description The most creators the campaign holds at once (accepted or suspended). A creator who would get in while it is full is `waitlisted`, and the one waiting longest takes the next seat that frees; null or absent: no limit */
+                maxActiveCreators?: number | null;
+            } & {
                 [key: string]: unknown;
             };
-            /** @description Compensation and program settings. A connected program's credentials are reduced to their kind; secrets never leave the server */
+            /**
+             * @description Compensation and program settings, by campaign type. A connected program's credentials are reduced to their kind; secrets never leave the server
+             * @example {
+             *       "cpmCents": 300,
+             *       "minQualifyingViews": 1000,
+             *       "maxPayoutPerPublicationCents": 50000,
+             *       "maxPayoutPerCreatorCents": 200000,
+             *       "publicationBonusCents": 500,
+             *       "milestones": [
+             *         {
+             *           "views": 100000,
+             *           "bonusCents": 2500
+             *         }
+             *       ],
+             *       "holdDays": 7
+             *     }
+             * @example {
+             *       "destinationUrl": "https://acme.example/signup",
+             *       "conversionEvent": "purchase",
+             *       "model": {
+             *         "type": "percent",
+             *         "rateBps": 2000
+             *       },
+             *       "attributionWindowDays": 30,
+             *       "holdDays": 30,
+             *       "product": {
+             *         "name": "Acme Pro",
+             *         "description": "Team plan",
+             *         "targetAudience": "Small agencies",
+             *         "url": "https://acme.example/pro"
+             *       }
+             *     }
+             */
             config: {
                 [key: string]: unknown;
-            };
+            } | ({
+                /**
+                 * @description Who is handled how, as a waterfall of rules read top to bottom: by creator level, followers, country, verified audience and its share in a country, verified views, completed campaigns, approval rate, rating, platform or a creator's first clips, set whether they are let in, need drafts, have their views approved before they earn, how long earnings are held, their rate and their cap. Example: [{"when":{"maxLevel":"new"},"then":{"views":"review","autoViews":10000,"holdDays":14}},{"when":{"minLevel":"top"},"then":{"cpmPercent":150,"holdDays":0}}]
+                 * @default []
+                 */
+                controls: {
+                    /** @description A label for your own reading */
+                    name?: string;
+                    /**
+                     * @description Every condition given must hold; none given: everyone
+                     * @default {}
+                     */
+                    when: {
+                        /**
+                         * @description Creators at this level or above (new, rising, pro, top: computed by Click Ambassador from a creator's record)
+                         * @enum {string}
+                         */
+                        minLevel?: "new" | "rising" | "pro" | "top";
+                        /**
+                         * @description Creators at this level or below
+                         * @enum {string}
+                         */
+                        maxLevel?: "new" | "rising" | "pro" | "top";
+                        /** @description Followers of the creator's largest account (of the clip's account, for a clip) */
+                        minFollowers?: number;
+                        maxFollowers?: number;
+                        /** @description Whether the creator's audience figures were read from a platform's own analytics */
+                        verifiedAudience?: boolean;
+                        /** @description Creators whose profile country is one of these; a creator without a country never matches */
+                        countries?: string[];
+                        /** @description Creators whose profile country is none of these, or who gave none: [{when:{notCountries:["US","CA"]},then:{application:"reject"}}] refuses everyone outside the two */
+                        notCountries?: string[];
+                        /** @description With minAudiencePercent: creators with at least that share of their audience in this country. Only verified audience figures count; a creator without them never matches */
+                        audienceCountry?: string;
+                        /** @description The share for audienceCountry; 1 when absent */
+                        minAudiencePercent?: number;
+                        /** @description Verified views of all the creator's approved publications on Click Ambassador */
+                        minVerifiedViews?: number;
+                        /** @description Campaigns and orders the creator has completed */
+                        minCompleted?: number;
+                        /** @description Percent of the creator's reviewed publications that were approved; a creator with none reviewed never matches */
+                        minApprovalRate?: number;
+                        /** @description The creator's average rating from businesses; a creator without ratings never matches */
+                        minRating?: number;
+                        /** @description Clips on these platforms only; such a rule says nothing about applications */
+                        platforms?: ("tiktok" | "instagram" | "youtube" | "facebook" | "x")[];
+                        /** @description Only the creator's first N clips in this campaign (a trial period); such a rule says nothing about applications */
+                        firstClips?: number;
+                    };
+                    /** @description What the rule sets. A setting left out is taken from the next rule that matches and has it */
+                    then: {
+                        /**
+                         * @description What happens when such a creator joins or applies: in at once, held for a member to decide, or refused
+                         * @enum {string}
+                         */
+                        application?: "approve" | "review" | "reject";
+                        /**
+                         * @description Whether each of their clips needs an approved draft first, whatever `approval.content` says
+                         * @enum {string}
+                         */
+                        drafts?: "required" | "not_required";
+                        /**
+                         * @description `auto`: views earn as the platform reports them. `review`: a clip's views earn only once a member has approved them (publications.views.approve)
+                         * @enum {string}
+                         */
+                        views?: "auto" | "review";
+                        /** @description With `views: review`: this many views of a clip earn without approval; only what is beyond waits */
+                        autoViews?: number;
+                        /** @description Days their earnings wait before payout, instead of the campaign's holdDays */
+                        holdDays?: number;
+                        /** @description Their base rate as a percent of the campaign's: 150 pays one and a half times cpmCents */
+                        cpmPercent?: number;
+                        /** @description The most they can earn in the campaign, instead of the campaign's cap */
+                        maxPayoutPerCreatorCents?: number;
+                        /** @description The most clips they may submit in one UTC day, instead of the campaign's maxClipsPerDay */
+                        maxClipsPerDay?: number;
+                    };
+                }[];
+                /**
+                 * @description Content approval before posting. Drafts go through creator.drafts.submit and drafts.approve / drafts.request_changes / drafts.reject
+                 * @default {
+                 *       "content": "off",
+                 *       "maxRevisions": 2
+                 *     }
+                 */
+                approval: {
+                    /**
+                     * @description `off`: post, then review. `audition`: the application must carry a sample (a required link or file question). `first_post`: a creator's first publication needs an approved draft. `every_post`: every publication does
+                     * @default off
+                     * @enum {string}
+                     */
+                    content: "off" | "audition" | "first_post" | "every_post";
+                    /**
+                     * @description How often changes can be requested on one draft before it must be approved or rejected
+                     * @default 2
+                     */
+                    maxRevisions: number;
+                    /** @description Paid once to each creator, from the budget, when their first draft is approved (or, with `audition`, when their application is): pay for the sample itself, whatever the clip later earns */
+                    sampleFeeCents?: number;
+                    /** @description A draft unanswered this long is approved by itself, so creators are not left waiting; absent means it waits */
+                    slaHours?: number;
+                };
+                /**
+                 * @description How the budget is paid in. {mode:escrow} (default): the whole budget before publishing. {mode:rolling, minFloatCents}: publish once the float is paid in, then top up with campaigns.fund as it is spent; the campaign stops when the money runs out and resumes when more arrives; add autoTopUp {belowCents, amountCents} to charge the saved card by itself. {mode:postpaid}: nothing is paid in; the spend is invoiced each month, within the credit limit Click Ambassador has given the organization (organization.get shows it). Creators see the mode and the money available
+                 * @default {
+                 *       "mode": "escrow"
+                 *     }
+                 */
+                funding: {
+                    /** @constant */
+                    mode: "escrow";
+                } | {
+                    /** @constant */
+                    mode: "rolling";
+                    /** @description What must be paid in before publishing, in cents; at least the most one publication can earn */
+                    minFloatCents: number;
+                    /** @description Charge the card saved at the first payment whenever the balance runs low, so the campaign never stops for lack of money. Needs one payment by card through campaigns.fund first */
+                    autoTopUp?: {
+                        /** @description Charge when less than this is left in the budget */
+                        belowCents: number;
+                        /** @description What each charge adds, in cents */
+                        amountCents: number;
+                        /** @description The most automatic top-ups may charge in one calendar month (UTC), in cents. Once reached nothing more is charged that month: the finance team is told once, and the campaign stops for lack of money as it would without top-ups, until funds are added by hand or the month turns. Absent: no ceiling */
+                        maxPerMonthCents?: number;
+                    };
+                } | {
+                    /** @constant */
+                    mode: "postpaid";
+                };
+                /** @description The most the campaign may spend in one UTC day, fees included, in cents; what is earned beyond it is credited on later days */
+                maxSpendPerDayCents?: number;
+                /** @description The most the campaign may spend in one UTC week (Monday to Sunday), fees included, in cents; what is earned beyond it is credited in later weeks */
+                maxSpendPerWeekCents?: number;
+                /**
+                 * @description What happens when the budget is used up. `pause` (the default): the campaign waits as `budget_exhausted` and runs again when money is added. `end`: it is completed for good, and what is left of the budget after the holds is refunded
+                 * @enum {string}
+                 */
+                onBudgetExhausted?: "pause" | "end";
+                /** @description Required to publish. Cents paid per 1,000 verified views */
+                cpmCents?: number;
+                /** @description A different rate from a view count upward, ascending by fromViews */
+                tiers?: {
+                    fromViews: number;
+                    cpmCents: number;
+                }[];
+                /** @description A different base rate for a platform, like {"tiktok": 300}; platforms not listed pay cpmCents. Tiers still apply above their view counts */
+                cpmCentsByPlatform?: {
+                    [key: string]: number;
+                };
+                /** @description A different base rate by the creator's country (the country on their profile, not where the viewers are: platforms do not report that), like {"US": 500}. Wins over cpmCentsByPlatform */
+                cpmCentsByCountry?: {
+                    [key: string]: number;
+                };
+                /**
+                 * @description Which country cpmCentsByCountry reads. `profile` (the default): the country on the creator's profile. `audience`: the country most of the creator's viewers are in, where a connected account's own analytics say so (audience `verified`); a creator without verified audience figures is paid the platform or base rate, never a country rate on their own word
+                 * @enum {string}
+                 */
+                countryRateBasis?: "profile" | "audience";
+                /** @description The most of the budget, in percent, that publications on a platform may earn, like {"tiktok": 60, "youtube": 40}; platforms not listed have no limit of their own */
+                budgetShareByPlatform?: {
+                    [key: string]: number;
+                };
+                /**
+                 * Format: uuid
+                 * @description One of the organization's ambassador campaigns: creators who join this clipping campaign are entered in it too, so they earn per view and per referred customer. They get their referral link in that campaign
+                 */
+                referralCampaignId?: string;
+                /** @description What the business may do with the clips beyond the creator's own post. Creators see it before they join; joining accepts it. Absent: nothing beyond the post itself */
+                rights?: {
+                    /**
+                     * @description The business may repost the clip on its own channels, crediting the creator
+                     * @default false
+                     */
+                    organicRepost: boolean;
+                    /**
+                     * @description The business may run the clip as a paid ad. The creator is then asked for an ad code for each verified clip (a TikTok Spark Ads code, a Meta partnership ad code): creator.publications.ad_code.set
+                     * @default false
+                     */
+                    paidAds: boolean;
+                    /** @description How long the rights last, counted from the day the clip is submitted; absent: for as long as the clip is online */
+                    durationDays?: number;
+                };
+                /** @description A clip must stay online this many days after it is submitted; one taken down sooner loses what it earned. Keep holdDays at least as long, so the earnings are still on hold then */
+                keepUpDays?: number;
+                /** @description Views count for this many days after a clip is submitted; later views earn nothing. Absent: views count while the campaign runs */
+                viewWindowDays?: number;
+                /** @description The most clips one creator may submit in one UTC day; a submission beyond it is refused (422). Absent: no limit */
+                maxClipsPerDay?: number;
+                /** @description How many clips a week (Monday to Sunday, UTC) the campaign hopes for from each creator: active participants who are behind on Thursday are reminded once. A reminder only, never a penalty */
+                minClipsPerWeek?: number;
+                /**
+                 * @description A publication earns nothing below this many views
+                 * @default 0
+                 */
+                minQualifyingViews: number;
+                /** @description The most one publication can earn, in cents */
+                maxPayoutPerPublicationCents?: number;
+                /** @description The most one creator can earn in the campaign, in cents */
+                maxPayoutPerCreatorCents?: number;
+                /**
+                 * @description Flat bonus in cents for each approved publication
+                 * @default 0
+                 */
+                publicationBonusCents: number;
+                /** @description Creator-to-creator referral: paid from this campaign's budget to the creator whose invite link another creator signed up through, when that invited creator gets a first clip verified here. Once per invited creator, held like any earning. Absent: no such bonus */
+                creatorReferralBonusCents?: number;
+                /**
+                 * @description One-time bonuses when a publication reaches a view count, ascending by views
+                 * @default []
+                 */
+                milestones: {
+                    views: number;
+                    bonusCents: number;
+                }[];
+                /** @description Time-boxed raises of the rate. Views a clip gains inside a window earn the extra percent of its base rate (cpmCents, or its platform or country rate; tiers are not boosted), within maxPayoutPerPublicationCents. Views are counted when a clip is read from its platform (about every 6 hours), so the window's views are the growth from the last count before startsAt to the last count before endsAt; a clip first counted inside the window has all its views so far counted. Adding a boost to a running campaign (campaigns.terms.update) applies at once and tells the participants; keep past boosts in the list, removing one is a cut */
+                boosts?: {
+                    /** @description What creators are told, like "Double CPM weekend" */
+                    name: string;
+                    /** Format: date-time */
+                    startsAt: string;
+                    /** Format: date-time */
+                    endsAt: string;
+                    /** @description The rate during the boost as a percent of the clip's base rate: 200 pays double */
+                    cpmPercent: number;
+                }[];
+                /** @description Prize pools: when a calendar month (UTC) closes, or the campaign completes or is cancelled (then on the views up to that moment), the `top` verified clips by views gained in that month share `amountCents`. Paid once per pool and month, as held earnings like any other; when the budget cannot cover it, what is left of the budget is paid. The unspent budget of a campaign that ended is refunded only after its last pools are paid */
+                pools?: {
+                    name: string;
+                    /** @description Split equally between the winning clips' creators, paid from the budget; the platform fee is charged on top as on any earning */
+                    amountCents: number;
+                    /** @description How many clips win */
+                    top: number;
+                    /** @constant */
+                    metric: "views";
+                    /** @constant */
+                    period: "month";
+                }[];
+                /** @description Needs referralCampaignId. A creator's rate (cpmCents, or their platform or country rate; tiers are not raised) rises by `perPaidCustomer` percent for each paying customer they referred in the linked program, up to `maxPercent`: {perPaidCustomer: 25, maxPercent: 100} pays double from the fourth customer on. Paying customers are counted from the program's recorded commissions on payments (refunded or voided ones do not count). The higher rate applies to all of the creator's clips the next time their views are counted, to views already counted too; what was already earned is never taken back when a customer is refunded */
+                cpmBoost?: {
+                    /** @description Percent added to the creator's rate for each paying customer they brought in through the linked referral program */
+                    perPaidCustomer: number;
+                    /**
+                     * @description The most the rate can rise by, in percent
+                     * @default 100
+                     */
+                    maxPercent: number;
+                };
+                /** @description When what creators earned in this campaign becomes payable. Payouts themselves are one per creator across all their campaigns, on the creator's own schedule and minimum: this decides when this campaign's earnings join their available balance */
+                payout?: {
+                    /**
+                     * @description An earning whose hold has passed becomes payable on the schedule's next date (UTC): `weekly` every Monday, `biweekly` every second Monday, `monthly` the 1st. Absent: as soon as the hold has passed
+                     * @enum {string}
+                     */
+                    schedule?: "weekly" | "biweekly" | "monthly";
+                    /** @description A creator's earnings from this campaign become payable only once those past their hold add up to this much; when the campaign has ended they are released whatever the sum. Absent: no minimum */
+                    minimumCents?: number;
+                };
+                /**
+                 * @description Days earnings wait before they can be paid out (0 to 365)
+                 * @default 7
+                 */
+                holdDays: number;
+            } & {
+                [key: string]: unknown;
+            }) | ({
+                /**
+                 * @description Who gets in, as a waterfall of rules read top to bottom, by creator level, followers, country, verified audience and its share in a country, verified views, completed campaigns, approval rate or rating. Example: [{"when":{"verifiedAudience":true,"audienceCountry":"US","minAudiencePercent":50,"minFollowers":1000},"then":{"application":"approve"}},{"when":{"notCountries":["US","CA"]},"then":{"application":"reject"}},{"then":{"application":"review"}}]
+                 * @default []
+                 */
+                controls: {
+                    /** @description A label for your own reading */
+                    name?: string;
+                    /**
+                     * @description Every condition given must hold; none given: everyone
+                     * @default {}
+                     */
+                    when: {
+                        /**
+                         * @description Creators at this level or above (new, rising, pro, top: computed by Click Ambassador from a creator's record)
+                         * @enum {string}
+                         */
+                        minLevel?: "new" | "rising" | "pro" | "top";
+                        /**
+                         * @description Creators at this level or below
+                         * @enum {string}
+                         */
+                        maxLevel?: "new" | "rising" | "pro" | "top";
+                        /** @description Followers of the creator's largest account (of the clip's account, for a clip) */
+                        minFollowers?: number;
+                        maxFollowers?: number;
+                        /** @description Whether the creator's audience figures were read from a platform's own analytics */
+                        verifiedAudience?: boolean;
+                        /** @description Creators whose profile country is one of these; a creator without a country never matches */
+                        countries?: string[];
+                        /** @description Creators whose profile country is none of these, or who gave none: [{when:{notCountries:["US","CA"]},then:{application:"reject"}}] refuses everyone outside the two */
+                        notCountries?: string[];
+                        /** @description With minAudiencePercent: creators with at least that share of their audience in this country. Only verified audience figures count; a creator without them never matches */
+                        audienceCountry?: string;
+                        /** @description The share for audienceCountry; 1 when absent */
+                        minAudiencePercent?: number;
+                        /** @description Verified views of all the creator's approved publications on Click Ambassador */
+                        minVerifiedViews?: number;
+                        /** @description Campaigns and orders the creator has completed */
+                        minCompleted?: number;
+                        /** @description Percent of the creator's reviewed publications that were approved; a creator with none reviewed never matches */
+                        minApprovalRate?: number;
+                        /** @description The creator's average rating from businesses; a creator without ratings never matches */
+                        minRating?: number;
+                    };
+                    /** @description What the rule sets: `application`, and `holdDays` (days their commissions wait before payout where Click Ambassador pays them, instead of the campaign's holdDays; where the program pays creators itself, its own hold applies). Drafts, views and rates belong to clipping campaigns */
+                    then: {
+                        /**
+                         * @description What happens when such a creator joins or applies: in at once, held for a member to decide, or refused
+                         * @enum {string}
+                         */
+                        application?: "approve" | "review" | "reject";
+                        /** @description Days their earnings wait before payout, instead of the campaign's holdDays */
+                        holdDays?: number;
+                    };
+                }[];
+                /**
+                 * Format: uri
+                 * @description Required to publish. Where referral links send people
+                 */
+                destinationUrl?: string;
+                /** @description Required to publish. What counts as a conversion: purchase, signup, lead, subscription */
+                conversionEvent?: string;
+                /** @description Required to publish. What a creator earns per conversion. One of: {type:percent, rateBps} (2000 = 20% of the sale); {type:fixed, amountCents}; {type:recurring, rateBps, durationMonths?} (every billing period when absent); {type:tiered, tiers:[{fromConversions, amountCents}]} (starts at conversion 1); {type:lead, amountCents}; {type:hybrid, activityAmountCents, commission: percent or fixed} */
+                model?: {
+                    /** @constant */
+                    type: "percent";
+                    rateBps: number;
+                } | {
+                    /** @constant */
+                    type: "fixed";
+                    amountCents: number;
+                } | {
+                    /** @constant */
+                    type: "recurring";
+                    rateBps: number;
+                    durationMonths?: number;
+                } | {
+                    /** @constant */
+                    type: "tiered";
+                    tiers: {
+                        fromConversions: number;
+                        amountCents: number;
+                    }[];
+                } | {
+                    /** @constant */
+                    type: "lead";
+                    amountCents: number;
+                } | {
+                    /** @constant */
+                    type: "hybrid";
+                    activityAmountCents: number;
+                    commission: {
+                        /** @constant */
+                        type: "percent";
+                        rateBps: number;
+                    } | {
+                        /** @constant */
+                        type: "fixed";
+                        amountCents: number;
+                    };
+                };
+                /**
+                 * @description How the budget is paid in. {mode:escrow} (default): the whole budget before publishing. {mode:rolling, minFloatCents}: publish once the float is paid in, then top up with campaigns.fund as it is spent; the campaign stops when the money runs out and resumes when more arrives; add autoTopUp {belowCents, amountCents} to charge the saved card by itself. {mode:postpaid}: nothing is paid in; the spend is invoiced each month, within the credit limit Click Ambassador has given the organization (organization.get shows it). Creators see the mode and the money available
+                 * @default {
+                 *       "mode": "escrow"
+                 *     }
+                 */
+                funding: {
+                    /** @constant */
+                    mode: "escrow";
+                } | {
+                    /** @constant */
+                    mode: "rolling";
+                    /** @description What must be paid in before publishing, in cents; at least the most one publication can earn */
+                    minFloatCents: number;
+                    /** @description Charge the card saved at the first payment whenever the balance runs low, so the campaign never stops for lack of money. Needs one payment by card through campaigns.fund first */
+                    autoTopUp?: {
+                        /** @description Charge when less than this is left in the budget */
+                        belowCents: number;
+                        /** @description What each charge adds, in cents */
+                        amountCents: number;
+                        /** @description The most automatic top-ups may charge in one calendar month (UTC), in cents. Once reached nothing more is charged that month: the finance team is told once, and the campaign stops for lack of money as it would without top-ups, until funds are added by hand or the month turns. Absent: no ceiling */
+                        maxPerMonthCents?: number;
+                    };
+                } | {
+                    /** @constant */
+                    mode: "postpaid";
+                };
+                /** @description The most the campaign may spend in one UTC day, fees included, in cents; what is earned beyond it is credited on later days */
+                maxSpendPerDayCents?: number;
+                /** @description The most the campaign may spend in one UTC week (Monday to Sunday), fees included, in cents; what is earned beyond it is credited in later weeks */
+                maxSpendPerWeekCents?: number;
+                /**
+                 * @description What happens when the budget is used up. `pause` (the default): the campaign waits as `budget_exhausted` and runs again when money is added. `end`: it is completed for good, and what is left of the budget after the holds is refunded
+                 * @enum {string}
+                 */
+                onBudgetExhausted?: "pause" | "end";
+                /**
+                 * @description Days after a click during which a conversion counts
+                 * @default 30
+                 */
+                attributionWindowDays: number;
+                /**
+                 * @description Days a commission waits before it can be paid out (0 to 365)
+                 * @default 30
+                 */
+                holdDays: number;
+                /** @description When what creators earned in this campaign becomes payable. Payouts themselves are one per creator across all their campaigns, on the creator's own schedule and minimum: this decides when this campaign's earnings join their available balance */
+                payout?: {
+                    /**
+                     * @description An earning whose hold has passed becomes payable on the schedule's next date (UTC): `weekly` every Monday, `biweekly` every second Monday, `monthly` the 1st. Absent: as soon as the hold has passed
+                     * @enum {string}
+                     */
+                    schedule?: "weekly" | "biweekly" | "monthly";
+                    /** @description A creator's earnings from this campaign become payable only once those past their hold add up to this much; when the campaign has ended they are released whatever the sum. Absent: no minimum */
+                    minimumCents?: number;
+                };
+                /** @description Required to publish (name). What creators promote */
+                product?: {
+                    name: string;
+                    description?: string;
+                    targetAudience?: string;
+                    /** Format: uri */
+                    url?: string;
+                };
+            } & {
+                [key: string]: unknown;
+            });
+            /**
+             * @description The creative brief creators work from. Publishing needs `objective`
+             * @example {
+             *       "objective": "Show the product in daily use",
+             *       "messaging": "Fast setup, no card needed",
+             *       "hashtags": [
+             *         "#acme"
+             *       ],
+             *       "angles": [
+             *         "Before and after",
+             *         "A day with it"
+             *       ],
+             *       "prohibitedClaims": [
+             *         "Guaranteed results"
+             *       ],
+             *       "lengthGuidance": "15 to 45 seconds",
+             *       "minSeconds": 15,
+             *       "maxSeconds": 45,
+             *       "aspectRatio": "9:16",
+             *       "disclosure": "#ad",
+             *       "exampleUrls": [
+             *         "https://www.tiktok.com/@acme/video/1"
+             *       ]
+             *     }
+             */
             brief: {
+                /** @description Required to publish. What the content should achieve */
+                objective?: string;
+                /** @description Key points to get across */
+                messaging?: string;
+                /**
+                 * @description Accounts or names every publication must mention
+                 * @default []
+                 */
+                requiredMentions: string[];
+                /**
+                 * @description Names that must be said out loud in the video, checked against what is heard in a draft
+                 * @default []
+                 */
+                spokenMentions: string[];
+                /**
+                 * @description Hashtags every publication must carry
+                 * @default []
+                 */
+                hashtags: string[];
+                /**
+                 * @description Things creators must not say
+                 * @default []
+                 */
+                prohibitedClaims: string[];
+                /**
+                 * @description Content angles creators pick from when they send a draft or a clip, each with its own hooks, beats, examples and optionally its own rate. A plain string is an angle of that name and nothing more
+                 * @default []
+                 */
+                angles: ({
+                    /** @description What a draft or clip names as its `angle`; fixed once clips carry it */
+                    id: string;
+                    name: string;
+                    /**
+                     * @description Approved opening lines creators can use
+                     * @default []
+                     */
+                    hooks: string[];
+                    /**
+                     * @description What the clip must show or say, in order
+                     * @default []
+                     */
+                    beats: string[];
+                    /**
+                     * @description Clips that show this angle done well
+                     * @default []
+                     */
+                    exampleUrls: string[];
+                    /** @description This angle's rate as a percent of what the clip would otherwise earn per 1,000 views: 120 pays a fifth more. Fixed once the campaign is published */
+                    cpmPercent?: number;
+                } | string)[];
+                /** @description How long a clip should be, like 15 to 45 seconds */
+                lengthGuidance?: string;
+                /** @description Shortest clip accepted, in seconds; drafts are checked against it */
+                minSeconds?: number;
+                /** @description Longest clip accepted, in seconds; drafts are checked against it */
+                maxSeconds?: number;
+                /**
+                 * @description The frame a clip must have; drafts are checked against it
+                 * @enum {string}
+                 */
+                aspectRatio?: "9:16" | "16:9" | "1:1" | "4:5";
+                /** @description Captions, format, watermark and similar rules */
+                editingRequirements?: string;
+                /**
+                 * @description A note per platform, keyed by platform name
+                 * @default {}
+                 */
+                platformNotes: {
+                    [key: string]: string;
+                };
+                /** @description The ad disclosure creators must use, like #ad */
+                disclosure?: string;
+                /** @description How and when to post */
+                publicationInstructions?: string;
+                /**
+                 * @description Links to content that shows the style wanted
+                 * @default []
+                 */
+                exampleUrls: string[];
+            } & {
                 [key: string]: unknown;
             };
+            /** @description The listing: cover, gallery, highlights, FAQ, application questions and perks (campaigns.listing.update) */
             presentation: {
+                /**
+                 * @default {
+                 *       "order": [],
+                 *       "hidden": []
+                 *     }
+                 */
+                sections: {
+                    /**
+                     * @description Sections in the order the listing shows them; ones left out follow in the usual order
+                     * @default []
+                     */
+                    order: ("stats" | "about" | "gallery" | "clips" | "offer" | "pay" | "calculator" | "perks" | "brief" | "eligibility" | "questions" | "faq" | "dates")[];
+                    /**
+                     * @description Sections the listing leaves out. `pay`, `brief` and `eligibility` are always shown. `clips`: example clips, the campaign's most viewed verified clips of creators who agreed to be shown
+                     * @default []
+                     */
+                    hidden: ("stats" | "about" | "gallery" | "clips" | "offer" | "pay" | "calculator" | "perks" | "brief" | "eligibility" | "questions" | "faq" | "dates")[];
+                };
+                /**
+                 * @description The language the listing's own text is written in
+                 * @default en
+                 */
+                language: string;
+                /** @description The listing's title on cards and the campaign page, in place of the campaign name */
+                headline?: string;
+                /** @description The listing's description on cards and the campaign page, in place of the campaign description */
+                summary?: string;
+                /**
+                 * @description The listing's text in other languages, keyed by locale (`es`, `pt-BR`): `headline`, `summary`, `highlights`, `faq`, written by the business. The public listing picks one from the visitor's browser languages, the creator workspace from the creator's languages; nothing is translated by machine
+                 * @default {}
+                 */
+                translations: {
+                    [key: string]: {
+                        /** @description The listing's title, in place of the campaign name */
+                        headline?: string;
+                        /** @description In place of the campaign description */
+                        summary?: string;
+                        highlights?: string[];
+                        faq?: {
+                            question: string;
+                            answer: string;
+                        }[];
+                    };
+                };
+                /** Format: uri */
+                coverUrl?: string;
+                /**
+                 * @description Pictures and videos of the listing. Each is an image address, or {url, type, caption}: an address you host or the `url` assets.upload_url returned; a video is an uploaded file or a YouTube or TikTok link
+                 * @default []
+                 */
+                gallery: (string | {
+                    /** Format: uri */
+                    url: string;
+                    /**
+                     * @default image
+                     * @enum {string}
+                     */
+                    type: "image" | "video";
+                    caption?: string;
+                })[];
+                /**
+                 * @description Counts the listing shows, computed from records: creators (accepted creators), clips (verified publications), paid (paid out to creators). Each appears once it is above zero
+                 * @default []
+                 */
+                liveStats: ("creators" | "clips" | "paid")[];
+                /** @default [] */
+                highlights: string[];
+                /** @default [] */
+                faq: {
+                    question: string;
+                    answer: string;
+                }[];
+                /** @default [] */
+                questions: {
+                    id: string;
+                    label: string;
+                    /** @enum {string} */
+                    type: "short_text" | "long_text" | "single_choice" | "link" | "file";
+                    /** @default [] */
+                    options: string[];
+                    /** @default false */
+                    required: boolean;
+                }[];
+                welcomeMessage?: string;
+                /** @default [] */
+                perks: string[];
+            } & {
                 [key: string]: unknown;
             };
             currency: string;
@@ -4859,20 +5737,22 @@ export interface components {
                 path: string;
                 /** @description On the campaign now; null when absent */
                 from: (number | string | boolean | {
-                    [key: string]: unknown;
+                    [key: string]: components["schemas"]["JsonValue"];
                 } | (number | string | boolean | {
-                    [key: string]: unknown;
+                    [key: string]: components["schemas"]["JsonValue"];
                 })[]) | null;
                 /** @description In the document; null when absent */
                 to: (number | string | boolean | {
-                    [key: string]: unknown;
+                    [key: string]: components["schemas"]["JsonValue"];
                 } | (number | string | boolean | {
-                    [key: string]: unknown;
+                    [key: string]: components["schemas"]["JsonValue"];
                 })[]) | null;
                 /** @enum {string} */
                 via: "campaigns.update" | "campaigns.terms.update" | "campaigns.listing.update" | "campaigns.fund" | "campaigns.budget.lower";
             }[];
         };
+        /** @description Any JSON value: a string, number, boolean, null, or an array or object of them */
+        JsonValue: JsonValue;
         ProgramConnection: {
             /** @enum {string} */
             source: "managed" | "referalli_connected" | "external";
@@ -4905,10 +5785,474 @@ export interface components {
             /** Format: uuid */
             campaignId: string;
             version: number;
-            /** @description The whole campaign config as of this version */
+            /**
+             * @description The whole campaign config as of this version
+             * @example {
+             *       "cpmCents": 300,
+             *       "minQualifyingViews": 1000,
+             *       "maxPayoutPerPublicationCents": 50000,
+             *       "maxPayoutPerCreatorCents": 200000,
+             *       "publicationBonusCents": 500,
+             *       "milestones": [
+             *         {
+             *           "views": 100000,
+             *           "bonusCents": 2500
+             *         }
+             *       ],
+             *       "holdDays": 7
+             *     }
+             * @example {
+             *       "destinationUrl": "https://acme.example/signup",
+             *       "conversionEvent": "purchase",
+             *       "model": {
+             *         "type": "percent",
+             *         "rateBps": 2000
+             *       },
+             *       "attributionWindowDays": 30,
+             *       "holdDays": 30,
+             *       "product": {
+             *         "name": "Acme Pro",
+             *         "description": "Team plan",
+             *         "targetAudience": "Small agencies",
+             *         "url": "https://acme.example/pro"
+             *       }
+             *     }
+             */
             config: {
                 [key: string]: unknown;
-            };
+            } | ({
+                /**
+                 * @description Who is handled how, as a waterfall of rules read top to bottom: by creator level, followers, country, verified audience and its share in a country, verified views, completed campaigns, approval rate, rating, platform or a creator's first clips, set whether they are let in, need drafts, have their views approved before they earn, how long earnings are held, their rate and their cap. Example: [{"when":{"maxLevel":"new"},"then":{"views":"review","autoViews":10000,"holdDays":14}},{"when":{"minLevel":"top"},"then":{"cpmPercent":150,"holdDays":0}}]
+                 * @default []
+                 */
+                controls: {
+                    /** @description A label for your own reading */
+                    name?: string;
+                    /**
+                     * @description Every condition given must hold; none given: everyone
+                     * @default {}
+                     */
+                    when: {
+                        /**
+                         * @description Creators at this level or above (new, rising, pro, top: computed by Click Ambassador from a creator's record)
+                         * @enum {string}
+                         */
+                        minLevel?: "new" | "rising" | "pro" | "top";
+                        /**
+                         * @description Creators at this level or below
+                         * @enum {string}
+                         */
+                        maxLevel?: "new" | "rising" | "pro" | "top";
+                        /** @description Followers of the creator's largest account (of the clip's account, for a clip) */
+                        minFollowers?: number;
+                        maxFollowers?: number;
+                        /** @description Whether the creator's audience figures were read from a platform's own analytics */
+                        verifiedAudience?: boolean;
+                        /** @description Creators whose profile country is one of these; a creator without a country never matches */
+                        countries?: string[];
+                        /** @description Creators whose profile country is none of these, or who gave none: [{when:{notCountries:["US","CA"]},then:{application:"reject"}}] refuses everyone outside the two */
+                        notCountries?: string[];
+                        /** @description With minAudiencePercent: creators with at least that share of their audience in this country. Only verified audience figures count; a creator without them never matches */
+                        audienceCountry?: string;
+                        /** @description The share for audienceCountry; 1 when absent */
+                        minAudiencePercent?: number;
+                        /** @description Verified views of all the creator's approved publications on Click Ambassador */
+                        minVerifiedViews?: number;
+                        /** @description Campaigns and orders the creator has completed */
+                        minCompleted?: number;
+                        /** @description Percent of the creator's reviewed publications that were approved; a creator with none reviewed never matches */
+                        minApprovalRate?: number;
+                        /** @description The creator's average rating from businesses; a creator without ratings never matches */
+                        minRating?: number;
+                        /** @description Clips on these platforms only; such a rule says nothing about applications */
+                        platforms?: ("tiktok" | "instagram" | "youtube" | "facebook" | "x")[];
+                        /** @description Only the creator's first N clips in this campaign (a trial period); such a rule says nothing about applications */
+                        firstClips?: number;
+                    };
+                    /** @description What the rule sets. A setting left out is taken from the next rule that matches and has it */
+                    then: {
+                        /**
+                         * @description What happens when such a creator joins or applies: in at once, held for a member to decide, or refused
+                         * @enum {string}
+                         */
+                        application?: "approve" | "review" | "reject";
+                        /**
+                         * @description Whether each of their clips needs an approved draft first, whatever `approval.content` says
+                         * @enum {string}
+                         */
+                        drafts?: "required" | "not_required";
+                        /**
+                         * @description `auto`: views earn as the platform reports them. `review`: a clip's views earn only once a member has approved them (publications.views.approve)
+                         * @enum {string}
+                         */
+                        views?: "auto" | "review";
+                        /** @description With `views: review`: this many views of a clip earn without approval; only what is beyond waits */
+                        autoViews?: number;
+                        /** @description Days their earnings wait before payout, instead of the campaign's holdDays */
+                        holdDays?: number;
+                        /** @description Their base rate as a percent of the campaign's: 150 pays one and a half times cpmCents */
+                        cpmPercent?: number;
+                        /** @description The most they can earn in the campaign, instead of the campaign's cap */
+                        maxPayoutPerCreatorCents?: number;
+                        /** @description The most clips they may submit in one UTC day, instead of the campaign's maxClipsPerDay */
+                        maxClipsPerDay?: number;
+                    };
+                }[];
+                /**
+                 * @description Content approval before posting. Drafts go through creator.drafts.submit and drafts.approve / drafts.request_changes / drafts.reject
+                 * @default {
+                 *       "content": "off",
+                 *       "maxRevisions": 2
+                 *     }
+                 */
+                approval: {
+                    /**
+                     * @description `off`: post, then review. `audition`: the application must carry a sample (a required link or file question). `first_post`: a creator's first publication needs an approved draft. `every_post`: every publication does
+                     * @default off
+                     * @enum {string}
+                     */
+                    content: "off" | "audition" | "first_post" | "every_post";
+                    /**
+                     * @description How often changes can be requested on one draft before it must be approved or rejected
+                     * @default 2
+                     */
+                    maxRevisions: number;
+                    /** @description Paid once to each creator, from the budget, when their first draft is approved (or, with `audition`, when their application is): pay for the sample itself, whatever the clip later earns */
+                    sampleFeeCents?: number;
+                    /** @description A draft unanswered this long is approved by itself, so creators are not left waiting; absent means it waits */
+                    slaHours?: number;
+                };
+                /**
+                 * @description How the budget is paid in. {mode:escrow} (default): the whole budget before publishing. {mode:rolling, minFloatCents}: publish once the float is paid in, then top up with campaigns.fund as it is spent; the campaign stops when the money runs out and resumes when more arrives; add autoTopUp {belowCents, amountCents} to charge the saved card by itself. {mode:postpaid}: nothing is paid in; the spend is invoiced each month, within the credit limit Click Ambassador has given the organization (organization.get shows it). Creators see the mode and the money available
+                 * @default {
+                 *       "mode": "escrow"
+                 *     }
+                 */
+                funding: {
+                    /** @constant */
+                    mode: "escrow";
+                } | {
+                    /** @constant */
+                    mode: "rolling";
+                    /** @description What must be paid in before publishing, in cents; at least the most one publication can earn */
+                    minFloatCents: number;
+                    /** @description Charge the card saved at the first payment whenever the balance runs low, so the campaign never stops for lack of money. Needs one payment by card through campaigns.fund first */
+                    autoTopUp?: {
+                        /** @description Charge when less than this is left in the budget */
+                        belowCents: number;
+                        /** @description What each charge adds, in cents */
+                        amountCents: number;
+                        /** @description The most automatic top-ups may charge in one calendar month (UTC), in cents. Once reached nothing more is charged that month: the finance team is told once, and the campaign stops for lack of money as it would without top-ups, until funds are added by hand or the month turns. Absent: no ceiling */
+                        maxPerMonthCents?: number;
+                    };
+                } | {
+                    /** @constant */
+                    mode: "postpaid";
+                };
+                /** @description The most the campaign may spend in one UTC day, fees included, in cents; what is earned beyond it is credited on later days */
+                maxSpendPerDayCents?: number;
+                /** @description The most the campaign may spend in one UTC week (Monday to Sunday), fees included, in cents; what is earned beyond it is credited in later weeks */
+                maxSpendPerWeekCents?: number;
+                /**
+                 * @description What happens when the budget is used up. `pause` (the default): the campaign waits as `budget_exhausted` and runs again when money is added. `end`: it is completed for good, and what is left of the budget after the holds is refunded
+                 * @enum {string}
+                 */
+                onBudgetExhausted?: "pause" | "end";
+                /** @description Required to publish. Cents paid per 1,000 verified views */
+                cpmCents?: number;
+                /** @description A different rate from a view count upward, ascending by fromViews */
+                tiers?: {
+                    fromViews: number;
+                    cpmCents: number;
+                }[];
+                /** @description A different base rate for a platform, like {"tiktok": 300}; platforms not listed pay cpmCents. Tiers still apply above their view counts */
+                cpmCentsByPlatform?: {
+                    [key: string]: number;
+                };
+                /** @description A different base rate by the creator's country (the country on their profile, not where the viewers are: platforms do not report that), like {"US": 500}. Wins over cpmCentsByPlatform */
+                cpmCentsByCountry?: {
+                    [key: string]: number;
+                };
+                /**
+                 * @description Which country cpmCentsByCountry reads. `profile` (the default): the country on the creator's profile. `audience`: the country most of the creator's viewers are in, where a connected account's own analytics say so (audience `verified`); a creator without verified audience figures is paid the platform or base rate, never a country rate on their own word
+                 * @enum {string}
+                 */
+                countryRateBasis?: "profile" | "audience";
+                /** @description The most of the budget, in percent, that publications on a platform may earn, like {"tiktok": 60, "youtube": 40}; platforms not listed have no limit of their own */
+                budgetShareByPlatform?: {
+                    [key: string]: number;
+                };
+                /**
+                 * Format: uuid
+                 * @description One of the organization's ambassador campaigns: creators who join this clipping campaign are entered in it too, so they earn per view and per referred customer. They get their referral link in that campaign
+                 */
+                referralCampaignId?: string;
+                /** @description What the business may do with the clips beyond the creator's own post. Creators see it before they join; joining accepts it. Absent: nothing beyond the post itself */
+                rights?: {
+                    /**
+                     * @description The business may repost the clip on its own channels, crediting the creator
+                     * @default false
+                     */
+                    organicRepost: boolean;
+                    /**
+                     * @description The business may run the clip as a paid ad. The creator is then asked for an ad code for each verified clip (a TikTok Spark Ads code, a Meta partnership ad code): creator.publications.ad_code.set
+                     * @default false
+                     */
+                    paidAds: boolean;
+                    /** @description How long the rights last, counted from the day the clip is submitted; absent: for as long as the clip is online */
+                    durationDays?: number;
+                };
+                /** @description A clip must stay online this many days after it is submitted; one taken down sooner loses what it earned. Keep holdDays at least as long, so the earnings are still on hold then */
+                keepUpDays?: number;
+                /** @description Views count for this many days after a clip is submitted; later views earn nothing. Absent: views count while the campaign runs */
+                viewWindowDays?: number;
+                /** @description The most clips one creator may submit in one UTC day; a submission beyond it is refused (422). Absent: no limit */
+                maxClipsPerDay?: number;
+                /** @description How many clips a week (Monday to Sunday, UTC) the campaign hopes for from each creator: active participants who are behind on Thursday are reminded once. A reminder only, never a penalty */
+                minClipsPerWeek?: number;
+                /**
+                 * @description A publication earns nothing below this many views
+                 * @default 0
+                 */
+                minQualifyingViews: number;
+                /** @description The most one publication can earn, in cents */
+                maxPayoutPerPublicationCents?: number;
+                /** @description The most one creator can earn in the campaign, in cents */
+                maxPayoutPerCreatorCents?: number;
+                /**
+                 * @description Flat bonus in cents for each approved publication
+                 * @default 0
+                 */
+                publicationBonusCents: number;
+                /** @description Creator-to-creator referral: paid from this campaign's budget to the creator whose invite link another creator signed up through, when that invited creator gets a first clip verified here. Once per invited creator, held like any earning. Absent: no such bonus */
+                creatorReferralBonusCents?: number;
+                /**
+                 * @description One-time bonuses when a publication reaches a view count, ascending by views
+                 * @default []
+                 */
+                milestones: {
+                    views: number;
+                    bonusCents: number;
+                }[];
+                /** @description Time-boxed raises of the rate. Views a clip gains inside a window earn the extra percent of its base rate (cpmCents, or its platform or country rate; tiers are not boosted), within maxPayoutPerPublicationCents. Views are counted when a clip is read from its platform (about every 6 hours), so the window's views are the growth from the last count before startsAt to the last count before endsAt; a clip first counted inside the window has all its views so far counted. Adding a boost to a running campaign (campaigns.terms.update) applies at once and tells the participants; keep past boosts in the list, removing one is a cut */
+                boosts?: {
+                    /** @description What creators are told, like "Double CPM weekend" */
+                    name: string;
+                    /** Format: date-time */
+                    startsAt: string;
+                    /** Format: date-time */
+                    endsAt: string;
+                    /** @description The rate during the boost as a percent of the clip's base rate: 200 pays double */
+                    cpmPercent: number;
+                }[];
+                /** @description Prize pools: when a calendar month (UTC) closes, or the campaign completes or is cancelled (then on the views up to that moment), the `top` verified clips by views gained in that month share `amountCents`. Paid once per pool and month, as held earnings like any other; when the budget cannot cover it, what is left of the budget is paid. The unspent budget of a campaign that ended is refunded only after its last pools are paid */
+                pools?: {
+                    name: string;
+                    /** @description Split equally between the winning clips' creators, paid from the budget; the platform fee is charged on top as on any earning */
+                    amountCents: number;
+                    /** @description How many clips win */
+                    top: number;
+                    /** @constant */
+                    metric: "views";
+                    /** @constant */
+                    period: "month";
+                }[];
+                /** @description Needs referralCampaignId. A creator's rate (cpmCents, or their platform or country rate; tiers are not raised) rises by `perPaidCustomer` percent for each paying customer they referred in the linked program, up to `maxPercent`: {perPaidCustomer: 25, maxPercent: 100} pays double from the fourth customer on. Paying customers are counted from the program's recorded commissions on payments (refunded or voided ones do not count). The higher rate applies to all of the creator's clips the next time their views are counted, to views already counted too; what was already earned is never taken back when a customer is refunded */
+                cpmBoost?: {
+                    /** @description Percent added to the creator's rate for each paying customer they brought in through the linked referral program */
+                    perPaidCustomer: number;
+                    /**
+                     * @description The most the rate can rise by, in percent
+                     * @default 100
+                     */
+                    maxPercent: number;
+                };
+                /** @description When what creators earned in this campaign becomes payable. Payouts themselves are one per creator across all their campaigns, on the creator's own schedule and minimum: this decides when this campaign's earnings join their available balance */
+                payout?: {
+                    /**
+                     * @description An earning whose hold has passed becomes payable on the schedule's next date (UTC): `weekly` every Monday, `biweekly` every second Monday, `monthly` the 1st. Absent: as soon as the hold has passed
+                     * @enum {string}
+                     */
+                    schedule?: "weekly" | "biweekly" | "monthly";
+                    /** @description A creator's earnings from this campaign become payable only once those past their hold add up to this much; when the campaign has ended they are released whatever the sum. Absent: no minimum */
+                    minimumCents?: number;
+                };
+                /**
+                 * @description Days earnings wait before they can be paid out (0 to 365)
+                 * @default 7
+                 */
+                holdDays: number;
+            } & {
+                [key: string]: unknown;
+            }) | ({
+                /**
+                 * @description Who gets in, as a waterfall of rules read top to bottom, by creator level, followers, country, verified audience and its share in a country, verified views, completed campaigns, approval rate or rating. Example: [{"when":{"verifiedAudience":true,"audienceCountry":"US","minAudiencePercent":50,"minFollowers":1000},"then":{"application":"approve"}},{"when":{"notCountries":["US","CA"]},"then":{"application":"reject"}},{"then":{"application":"review"}}]
+                 * @default []
+                 */
+                controls: {
+                    /** @description A label for your own reading */
+                    name?: string;
+                    /**
+                     * @description Every condition given must hold; none given: everyone
+                     * @default {}
+                     */
+                    when: {
+                        /**
+                         * @description Creators at this level or above (new, rising, pro, top: computed by Click Ambassador from a creator's record)
+                         * @enum {string}
+                         */
+                        minLevel?: "new" | "rising" | "pro" | "top";
+                        /**
+                         * @description Creators at this level or below
+                         * @enum {string}
+                         */
+                        maxLevel?: "new" | "rising" | "pro" | "top";
+                        /** @description Followers of the creator's largest account (of the clip's account, for a clip) */
+                        minFollowers?: number;
+                        maxFollowers?: number;
+                        /** @description Whether the creator's audience figures were read from a platform's own analytics */
+                        verifiedAudience?: boolean;
+                        /** @description Creators whose profile country is one of these; a creator without a country never matches */
+                        countries?: string[];
+                        /** @description Creators whose profile country is none of these, or who gave none: [{when:{notCountries:["US","CA"]},then:{application:"reject"}}] refuses everyone outside the two */
+                        notCountries?: string[];
+                        /** @description With minAudiencePercent: creators with at least that share of their audience in this country. Only verified audience figures count; a creator without them never matches */
+                        audienceCountry?: string;
+                        /** @description The share for audienceCountry; 1 when absent */
+                        minAudiencePercent?: number;
+                        /** @description Verified views of all the creator's approved publications on Click Ambassador */
+                        minVerifiedViews?: number;
+                        /** @description Campaigns and orders the creator has completed */
+                        minCompleted?: number;
+                        /** @description Percent of the creator's reviewed publications that were approved; a creator with none reviewed never matches */
+                        minApprovalRate?: number;
+                        /** @description The creator's average rating from businesses; a creator without ratings never matches */
+                        minRating?: number;
+                    };
+                    /** @description What the rule sets: `application`, and `holdDays` (days their commissions wait before payout where Click Ambassador pays them, instead of the campaign's holdDays; where the program pays creators itself, its own hold applies). Drafts, views and rates belong to clipping campaigns */
+                    then: {
+                        /**
+                         * @description What happens when such a creator joins or applies: in at once, held for a member to decide, or refused
+                         * @enum {string}
+                         */
+                        application?: "approve" | "review" | "reject";
+                        /** @description Days their earnings wait before payout, instead of the campaign's holdDays */
+                        holdDays?: number;
+                    };
+                }[];
+                /**
+                 * Format: uri
+                 * @description Required to publish. Where referral links send people
+                 */
+                destinationUrl?: string;
+                /** @description Required to publish. What counts as a conversion: purchase, signup, lead, subscription */
+                conversionEvent?: string;
+                /** @description Required to publish. What a creator earns per conversion. One of: {type:percent, rateBps} (2000 = 20% of the sale); {type:fixed, amountCents}; {type:recurring, rateBps, durationMonths?} (every billing period when absent); {type:tiered, tiers:[{fromConversions, amountCents}]} (starts at conversion 1); {type:lead, amountCents}; {type:hybrid, activityAmountCents, commission: percent or fixed} */
+                model?: {
+                    /** @constant */
+                    type: "percent";
+                    rateBps: number;
+                } | {
+                    /** @constant */
+                    type: "fixed";
+                    amountCents: number;
+                } | {
+                    /** @constant */
+                    type: "recurring";
+                    rateBps: number;
+                    durationMonths?: number;
+                } | {
+                    /** @constant */
+                    type: "tiered";
+                    tiers: {
+                        fromConversions: number;
+                        amountCents: number;
+                    }[];
+                } | {
+                    /** @constant */
+                    type: "lead";
+                    amountCents: number;
+                } | {
+                    /** @constant */
+                    type: "hybrid";
+                    activityAmountCents: number;
+                    commission: {
+                        /** @constant */
+                        type: "percent";
+                        rateBps: number;
+                    } | {
+                        /** @constant */
+                        type: "fixed";
+                        amountCents: number;
+                    };
+                };
+                /**
+                 * @description How the budget is paid in. {mode:escrow} (default): the whole budget before publishing. {mode:rolling, minFloatCents}: publish once the float is paid in, then top up with campaigns.fund as it is spent; the campaign stops when the money runs out and resumes when more arrives; add autoTopUp {belowCents, amountCents} to charge the saved card by itself. {mode:postpaid}: nothing is paid in; the spend is invoiced each month, within the credit limit Click Ambassador has given the organization (organization.get shows it). Creators see the mode and the money available
+                 * @default {
+                 *       "mode": "escrow"
+                 *     }
+                 */
+                funding: {
+                    /** @constant */
+                    mode: "escrow";
+                } | {
+                    /** @constant */
+                    mode: "rolling";
+                    /** @description What must be paid in before publishing, in cents; at least the most one publication can earn */
+                    minFloatCents: number;
+                    /** @description Charge the card saved at the first payment whenever the balance runs low, so the campaign never stops for lack of money. Needs one payment by card through campaigns.fund first */
+                    autoTopUp?: {
+                        /** @description Charge when less than this is left in the budget */
+                        belowCents: number;
+                        /** @description What each charge adds, in cents */
+                        amountCents: number;
+                        /** @description The most automatic top-ups may charge in one calendar month (UTC), in cents. Once reached nothing more is charged that month: the finance team is told once, and the campaign stops for lack of money as it would without top-ups, until funds are added by hand or the month turns. Absent: no ceiling */
+                        maxPerMonthCents?: number;
+                    };
+                } | {
+                    /** @constant */
+                    mode: "postpaid";
+                };
+                /** @description The most the campaign may spend in one UTC day, fees included, in cents; what is earned beyond it is credited on later days */
+                maxSpendPerDayCents?: number;
+                /** @description The most the campaign may spend in one UTC week (Monday to Sunday), fees included, in cents; what is earned beyond it is credited in later weeks */
+                maxSpendPerWeekCents?: number;
+                /**
+                 * @description What happens when the budget is used up. `pause` (the default): the campaign waits as `budget_exhausted` and runs again when money is added. `end`: it is completed for good, and what is left of the budget after the holds is refunded
+                 * @enum {string}
+                 */
+                onBudgetExhausted?: "pause" | "end";
+                /**
+                 * @description Days after a click during which a conversion counts
+                 * @default 30
+                 */
+                attributionWindowDays: number;
+                /**
+                 * @description Days a commission waits before it can be paid out (0 to 365)
+                 * @default 30
+                 */
+                holdDays: number;
+                /** @description When what creators earned in this campaign becomes payable. Payouts themselves are one per creator across all their campaigns, on the creator's own schedule and minimum: this decides when this campaign's earnings join their available balance */
+                payout?: {
+                    /**
+                     * @description An earning whose hold has passed becomes payable on the schedule's next date (UTC): `weekly` every Monday, `biweekly` every second Monday, `monthly` the 1st. Absent: as soon as the hold has passed
+                     * @enum {string}
+                     */
+                    schedule?: "weekly" | "biweekly" | "monthly";
+                    /** @description A creator's earnings from this campaign become payable only once those past their hold add up to this much; when the campaign has ended they are released whatever the sum. Absent: no minimum */
+                    minimumCents?: number;
+                };
+                /** @description Required to publish (name). What creators promote */
+                product?: {
+                    name: string;
+                    description?: string;
+                    targetAudience?: string;
+                    /** Format: uri */
+                    url?: string;
+                };
+            } & {
+                [key: string]: unknown;
+            });
             /**
              * @description `initial`: the terms the campaign was published with. `edit`: changed while nobody had joined. `raise`: better for creators, in force at once. `cut`: in force after its notice period
              * @enum {string}
@@ -4918,14 +6262,14 @@ export interface components {
             changes: {
                 [key: string]: {
                     from: (number | string | boolean | {
-                        [key: string]: unknown;
+                        [key: string]: components["schemas"]["JsonValue"];
                     } | {
-                        [key: string]: unknown;
+                        [key: string]: components["schemas"]["JsonValue"];
                     }[]) | null;
                     to: (number | string | boolean | {
-                        [key: string]: unknown;
+                        [key: string]: components["schemas"]["JsonValue"];
                     } | {
-                        [key: string]: unknown;
+                        [key: string]: components["schemas"]["JsonValue"];
                     }[]) | null;
                 };
             };
@@ -4960,6 +6304,10 @@ export interface components {
              * @default en
              */
             language: string;
+            /** @description The listing's title on cards and the campaign page, in place of the campaign name */
+            headline?: string;
+            /** @description The listing's description on cards and the campaign page, in place of the campaign description */
+            summary?: string;
             /**
              * @description The listing's text in other languages, keyed by locale (`es`, `pt-BR`): `headline`, `summary`, `highlights`, `faq`, written by the business. The public listing picks one from the visitor's browser languages, the creator workspace from the creator's languages; nothing is translated by machine
              * @default {}
@@ -5051,7 +6399,7 @@ export interface components {
             source: string | null;
             /** @description Per-creator compensation terms that replace the campaign's, or null */
             compensationOverride: {
-                [key: string]: unknown;
+                [key: string]: components["schemas"]["JsonValue"];
             } | null;
             referralParticipantId: string | null;
             referralCode: string | null;
@@ -5068,7 +6416,7 @@ export interface components {
             campaignType: "clipping" | "ambassador";
             /** @description A creator's own pay, the shape participations.terms.set takes for that campaign type */
             terms: {
-                [key: string]: unknown;
+                [key: string]: components["schemas"]["JsonValue"];
             };
         };
         Invitation: {
@@ -7066,6 +8414,8 @@ export interface components {
                 label: string;
                 /** @description The same with who pays it */
                 summary: string;
+                /** @description Whether the program's own page (public.campaigns.get with `campaignId`) opens, for its full terms */
+                publicPage: boolean;
             } | null;
         } | {
             /** @constant */
@@ -7079,7 +8429,7 @@ export interface components {
             conversionEvent: string;
             /** @description `Fully funded`: the whole budget was paid in before the campaign opened. `Funded as it runs`: the business tops it up, and the campaign stops while the money is out. Null when the program pays creators itself */
             fundingLabel: string | null;
-            /** @description A listed clipping campaign that enters its creators in this program too: joining that one gives both the pay per view and this commission */
+            /** @description A listed clipping campaign that enters its creators in this program too: joining that one gives both the pay per view and this commission. While this is set the program has no card of its own in lists: it is shown inside that campaign, and opens by its id */
             partOf: {
                 /** Format: uuid */
                 campaignId: string;
@@ -7213,7 +8563,7 @@ export interface components {
             socialAccountIds: string[];
             source: string | null;
             /** @description Terms agreed with this creator that replace the campaign's, when the business set any */
-            compensationOverride: unknown;
+            compensationOverride: components["schemas"]["JsonValue"] | null;
             referralParticipantId: string | null;
             referralCode: string | null;
             referralUrl: string | null;
@@ -7674,8 +9024,8 @@ export interface components {
                 effectiveAt: string;
                 changes: {
                     [key: string]: {
-                        from: unknown;
-                        to: unknown;
+                        from: components["schemas"]["JsonValue"];
+                        to: components["schemas"]["JsonValue"];
                     };
                 };
             } | null;
@@ -7704,6 +9054,10 @@ export interface components {
                  * @default en
                  */
                 language: string;
+                /** @description The listing's title on cards and the campaign page, in place of the campaign name */
+                headline?: string;
+                /** @description The listing's description on cards and the campaign page, in place of the campaign description */
+                summary?: string;
                 /**
                  * @description The listing's text in other languages, keyed by locale (`es`, `pt-BR`): `headline`, `summary`, `highlights`, `faq`, written by the business. The public listing picks one from the visitor's browser languages, the creator workspace from the creator's languages; nothing is translated by machine
                  * @default {}
@@ -7769,6 +9123,8 @@ export interface components {
                 clips: number | null;
                 paidCents: number | null;
             };
+            /** @description False: the business keeps the campaign out of lists and search; it opens by its id only */
+            listed: boolean;
             /** @description The translation applied to `name`, `description`, `presentation.highlights` and `presentation.faq` (see the `locale` query parameter); null: as the business first wrote them */
             locale: string | null;
             /** @description The campaign's most viewed verified clips, only of creators who agreed to have their work shown; each with the range of what it earned. Empty when the listing hides its `clips` section */
@@ -9025,8 +10381,8 @@ export interface components {
                 effectiveAt: string;
                 changes: {
                     [key: string]: {
-                        from: unknown;
-                        to: unknown;
+                        from: components["schemas"]["JsonValue"];
+                        to: components["schemas"]["JsonValue"];
                     };
                 };
             } | null;
@@ -9055,6 +10411,10 @@ export interface components {
                  * @default en
                  */
                 language: string;
+                /** @description The listing's title on cards and the campaign page, in place of the campaign name */
+                headline?: string;
+                /** @description The listing's description on cards and the campaign page, in place of the campaign description */
+                summary?: string;
                 /**
                  * @description The listing's text in other languages, keyed by locale (`es`, `pt-BR`): `headline`, `summary`, `highlights`, `faq`, written by the business. The public listing picks one from the visitor's browser languages, the creator workspace from the creator's languages; nothing is translated by machine
                  * @default {}
@@ -9120,6 +10480,8 @@ export interface components {
                 clips: number | null;
                 paidCents: number | null;
             };
+            /** @description False: the business keeps the campaign out of lists and search; it opens by its id only */
+            listed: boolean;
             /** @description The translation applied to `name`, `description`, `presentation.highlights` and `presentation.faq` (see the `locale` query parameter); null: as the business first wrote them */
             locale: string | null;
             /** @description The campaign's most viewed verified clips, only of creators who agreed to have their work shown; each with the range of what it earned. Empty when the listing hides its `clips` section */
@@ -9841,8 +11203,13 @@ export interface operations {
                     name: string;
                     description?: string | null;
                     brandId?: string | null;
-                    /** @enum {string} */
+                    /**
+                     * @description Who may join. After publishing it can only be tightened: public to application or invite_only, application to invite_only
+                     * @enum {string}
+                     */
                     accessMode?: "public" | "application" | "invite_only";
+                    /** @description Default true. False keeps the campaign out of the marketplace, search, recommendations, the company page and the sitemap, while it runs as before: its address and invite links still open it, and linked campaigns still enter creators in it. A referral program that is part of a listed clipping campaign (campaigns.referral.link) is never listed on its own, whatever this says: it is shown inside that campaign */
+                    listed?: boolean;
                     startsAt?: string | null;
                     endsAt?: string | null;
                     platforms?: ("tiktok" | "instagram" | "youtube" | "facebook" | "x")[];
@@ -10528,6 +11895,8 @@ export interface operations {
                     "application/json": {
                         data: {
                             campaign: components["schemas"]["Campaign"];
+                            /** @description On an ambassador campaign: the listed clipping campaign that enters its creators in this program (campaigns.referral.link). While set, the marketplace shows this program inside that campaign and not as its own card; its address still opens. Null otherwise */
+                            partOf: string | null;
                             brand: components["schemas"]["Brand"] | null;
                             budget: {
                                 /** @description Integer cents */
@@ -10574,8 +11943,13 @@ export interface operations {
                     name?: string;
                     description?: string | null;
                     brandId?: string | null;
-                    /** @enum {string} */
+                    /**
+                     * @description Who may join. After publishing it can only be tightened: public to application or invite_only, application to invite_only
+                     * @enum {string}
+                     */
                     accessMode?: "public" | "application" | "invite_only";
+                    /** @description Default true. False keeps the campaign out of the marketplace, search, recommendations, the company page and the sitemap, while it runs as before: its address and invite links still open it, and linked campaigns still enter creators in it. A referral program that is part of a listed clipping campaign (campaigns.referral.link) is never listed on its own, whatever this says: it is shown inside that campaign */
+                    listed?: boolean;
                     startsAt?: string | null;
                     endsAt?: string | null;
                     platforms?: ("tiktok" | "instagram" | "youtube" | "facebook" | "x")[];
@@ -11252,8 +12626,13 @@ export interface operations {
                     name?: string;
                     description?: string | null;
                     brandId?: string | null;
-                    /** @enum {string} */
+                    /**
+                     * @description Who may join. After publishing it can only be tightened: public to application or invite_only, application to invite_only
+                     * @enum {string}
+                     */
                     accessMode?: "public" | "application" | "invite_only";
+                    /** @description Default true. False keeps the campaign out of the marketplace, search, recommendations, the company page and the sitemap, while it runs as before: its address and invite links still open it, and linked campaigns still enter creators in it. A referral program that is part of a listed clipping campaign (campaigns.referral.link) is never listed on its own, whatever this says: it is shown inside that campaign */
+                    listed?: boolean;
                     startsAt?: string | null;
                     endsAt?: string | null;
                     platforms?: ("tiktok" | "instagram" | "youtube" | "facebook" | "x")[];
@@ -11919,6 +13298,10 @@ export interface operations {
                          * @default en
                          */
                         language?: string;
+                        /** @description The listing's title on cards and the campaign page, in place of the campaign name */
+                        headline?: string;
+                        /** @description The listing's description on cards and the campaign page, in place of the campaign description */
+                        summary?: string;
                         /**
                          * @description The listing's text in other languages, keyed by locale (`es`, `pt-BR`): `headline`, `summary`, `highlights`, `faq`, written by the business. The public listing picks one from the visitor's browser languages, the creator workspace from the creator's languages; nothing is translated by machine
                          * @default {}
@@ -12520,21 +13903,725 @@ export interface operations {
                             sandbox: boolean;
                             /** @enum {string} */
                             accessMode: "public" | "application" | "invite_only";
+                            listed: boolean;
                             startsAt: string | null;
                             endsAt: string | null;
                             platforms: string[];
                             industry: string | null;
+                            /**
+                             * @description Who may join. Every field is optional; an empty object lets anyone in
+                             * @example {
+                             *       "countries": [
+                             *         "US",
+                             *         "CA"
+                             *       ],
+                             *       "minFollowers": 1000,
+                             *       "requireVerifiedAccount": true
+                             *     }
+                             */
                             eligibility: {
+                                /**
+                                 * @description ISO 3166-1 alpha-2 codes creators must be in; empty means worldwide
+                                 * @default []
+                                 */
+                                countries: string[];
+                                /**
+                                 * @description Platforms a creator needs a connected account on; empty means the campaign's platforms
+                                 * @default []
+                                 */
+                                platforms: ("tiktok" | "instagram" | "youtube" | "facebook" | "x")[];
+                                /** @description Followers needed on one connected account; 0, null or absent means no minimum */
+                                minFollowers?: number | null;
+                                /**
+                                 * @description Category slugs from public.categories.list the creator must work in; empty means any
+                                 * @default []
+                                 */
+                                categories: string[];
+                                /**
+                                 * @description Only creators with a verified social account
+                                 * @default false
+                                 */
+                                requireVerifiedAccount: boolean;
+                                /**
+                                 * @description Public campaigns: hold joiners until a member approves them
+                                 * @default false
+                                 */
+                                requireApproval: boolean;
+                                /**
+                                 * @description Application campaigns: accept eligible applicants without review
+                                 * @default false
+                                 */
+                                autoApprove: boolean;
+                                /** @description The most creators the campaign holds at once (accepted or suspended). A creator who would get in while it is full is `waitlisted`, and the one waiting longest takes the next seat that frees; null or absent: no limit */
+                                maxActiveCreators?: number | null;
+                            } & {
                                 [key: string]: unknown;
                             };
-                            /** @description Compensation and program settings. A connected program's credentials are reduced to their kind; secrets never leave the server */
+                            /**
+                             * @description Compensation and program settings, by campaign type. A connected program's credentials are reduced to their kind; secrets never leave the server
+                             * @example {
+                             *       "cpmCents": 300,
+                             *       "minQualifyingViews": 1000,
+                             *       "maxPayoutPerPublicationCents": 50000,
+                             *       "maxPayoutPerCreatorCents": 200000,
+                             *       "publicationBonusCents": 500,
+                             *       "milestones": [
+                             *         {
+                             *           "views": 100000,
+                             *           "bonusCents": 2500
+                             *         }
+                             *       ],
+                             *       "holdDays": 7
+                             *     }
+                             * @example {
+                             *       "destinationUrl": "https://acme.example/signup",
+                             *       "conversionEvent": "purchase",
+                             *       "model": {
+                             *         "type": "percent",
+                             *         "rateBps": 2000
+                             *       },
+                             *       "attributionWindowDays": 30,
+                             *       "holdDays": 30,
+                             *       "product": {
+                             *         "name": "Acme Pro",
+                             *         "description": "Team plan",
+                             *         "targetAudience": "Small agencies",
+                             *         "url": "https://acme.example/pro"
+                             *       }
+                             *     }
+                             */
                             config: {
                                 [key: string]: unknown;
-                            };
+                            } | ({
+                                /**
+                                 * @description Who is handled how, as a waterfall of rules read top to bottom: by creator level, followers, country, verified audience and its share in a country, verified views, completed campaigns, approval rate, rating, platform or a creator's first clips, set whether they are let in, need drafts, have their views approved before they earn, how long earnings are held, their rate and their cap. Example: [{"when":{"maxLevel":"new"},"then":{"views":"review","autoViews":10000,"holdDays":14}},{"when":{"minLevel":"top"},"then":{"cpmPercent":150,"holdDays":0}}]
+                                 * @default []
+                                 */
+                                controls: {
+                                    /** @description A label for your own reading */
+                                    name?: string;
+                                    /**
+                                     * @description Every condition given must hold; none given: everyone
+                                     * @default {}
+                                     */
+                                    when: {
+                                        /**
+                                         * @description Creators at this level or above (new, rising, pro, top: computed by Click Ambassador from a creator's record)
+                                         * @enum {string}
+                                         */
+                                        minLevel?: "new" | "rising" | "pro" | "top";
+                                        /**
+                                         * @description Creators at this level or below
+                                         * @enum {string}
+                                         */
+                                        maxLevel?: "new" | "rising" | "pro" | "top";
+                                        /** @description Followers of the creator's largest account (of the clip's account, for a clip) */
+                                        minFollowers?: number;
+                                        maxFollowers?: number;
+                                        /** @description Whether the creator's audience figures were read from a platform's own analytics */
+                                        verifiedAudience?: boolean;
+                                        /** @description Creators whose profile country is one of these; a creator without a country never matches */
+                                        countries?: string[];
+                                        /** @description Creators whose profile country is none of these, or who gave none: [{when:{notCountries:["US","CA"]},then:{application:"reject"}}] refuses everyone outside the two */
+                                        notCountries?: string[];
+                                        /** @description With minAudiencePercent: creators with at least that share of their audience in this country. Only verified audience figures count; a creator without them never matches */
+                                        audienceCountry?: string;
+                                        /** @description The share for audienceCountry; 1 when absent */
+                                        minAudiencePercent?: number;
+                                        /** @description Verified views of all the creator's approved publications on Click Ambassador */
+                                        minVerifiedViews?: number;
+                                        /** @description Campaigns and orders the creator has completed */
+                                        minCompleted?: number;
+                                        /** @description Percent of the creator's reviewed publications that were approved; a creator with none reviewed never matches */
+                                        minApprovalRate?: number;
+                                        /** @description The creator's average rating from businesses; a creator without ratings never matches */
+                                        minRating?: number;
+                                        /** @description Clips on these platforms only; such a rule says nothing about applications */
+                                        platforms?: ("tiktok" | "instagram" | "youtube" | "facebook" | "x")[];
+                                        /** @description Only the creator's first N clips in this campaign (a trial period); such a rule says nothing about applications */
+                                        firstClips?: number;
+                                    };
+                                    /** @description What the rule sets. A setting left out is taken from the next rule that matches and has it */
+                                    then: {
+                                        /**
+                                         * @description What happens when such a creator joins or applies: in at once, held for a member to decide, or refused
+                                         * @enum {string}
+                                         */
+                                        application?: "approve" | "review" | "reject";
+                                        /**
+                                         * @description Whether each of their clips needs an approved draft first, whatever `approval.content` says
+                                         * @enum {string}
+                                         */
+                                        drafts?: "required" | "not_required";
+                                        /**
+                                         * @description `auto`: views earn as the platform reports them. `review`: a clip's views earn only once a member has approved them (publications.views.approve)
+                                         * @enum {string}
+                                         */
+                                        views?: "auto" | "review";
+                                        /** @description With `views: review`: this many views of a clip earn without approval; only what is beyond waits */
+                                        autoViews?: number;
+                                        /** @description Days their earnings wait before payout, instead of the campaign's holdDays */
+                                        holdDays?: number;
+                                        /** @description Their base rate as a percent of the campaign's: 150 pays one and a half times cpmCents */
+                                        cpmPercent?: number;
+                                        /** @description The most they can earn in the campaign, instead of the campaign's cap */
+                                        maxPayoutPerCreatorCents?: number;
+                                        /** @description The most clips they may submit in one UTC day, instead of the campaign's maxClipsPerDay */
+                                        maxClipsPerDay?: number;
+                                    };
+                                }[];
+                                /**
+                                 * @description Content approval before posting. Drafts go through creator.drafts.submit and drafts.approve / drafts.request_changes / drafts.reject
+                                 * @default {
+                                 *       "content": "off",
+                                 *       "maxRevisions": 2
+                                 *     }
+                                 */
+                                approval: {
+                                    /**
+                                     * @description `off`: post, then review. `audition`: the application must carry a sample (a required link or file question). `first_post`: a creator's first publication needs an approved draft. `every_post`: every publication does
+                                     * @default off
+                                     * @enum {string}
+                                     */
+                                    content: "off" | "audition" | "first_post" | "every_post";
+                                    /**
+                                     * @description How often changes can be requested on one draft before it must be approved or rejected
+                                     * @default 2
+                                     */
+                                    maxRevisions: number;
+                                    /** @description Paid once to each creator, from the budget, when their first draft is approved (or, with `audition`, when their application is): pay for the sample itself, whatever the clip later earns */
+                                    sampleFeeCents?: number;
+                                    /** @description A draft unanswered this long is approved by itself, so creators are not left waiting; absent means it waits */
+                                    slaHours?: number;
+                                };
+                                /**
+                                 * @description How the budget is paid in. {mode:escrow} (default): the whole budget before publishing. {mode:rolling, minFloatCents}: publish once the float is paid in, then top up with campaigns.fund as it is spent; the campaign stops when the money runs out and resumes when more arrives; add autoTopUp {belowCents, amountCents} to charge the saved card by itself. {mode:postpaid}: nothing is paid in; the spend is invoiced each month, within the credit limit Click Ambassador has given the organization (organization.get shows it). Creators see the mode and the money available
+                                 * @default {
+                                 *       "mode": "escrow"
+                                 *     }
+                                 */
+                                funding: {
+                                    /** @constant */
+                                    mode: "escrow";
+                                } | {
+                                    /** @constant */
+                                    mode: "rolling";
+                                    /** @description What must be paid in before publishing, in cents; at least the most one publication can earn */
+                                    minFloatCents: number;
+                                    /** @description Charge the card saved at the first payment whenever the balance runs low, so the campaign never stops for lack of money. Needs one payment by card through campaigns.fund first */
+                                    autoTopUp?: {
+                                        /** @description Charge when less than this is left in the budget */
+                                        belowCents: number;
+                                        /** @description What each charge adds, in cents */
+                                        amountCents: number;
+                                        /** @description The most automatic top-ups may charge in one calendar month (UTC), in cents. Once reached nothing more is charged that month: the finance team is told once, and the campaign stops for lack of money as it would without top-ups, until funds are added by hand or the month turns. Absent: no ceiling */
+                                        maxPerMonthCents?: number;
+                                    };
+                                } | {
+                                    /** @constant */
+                                    mode: "postpaid";
+                                };
+                                /** @description The most the campaign may spend in one UTC day, fees included, in cents; what is earned beyond it is credited on later days */
+                                maxSpendPerDayCents?: number;
+                                /** @description The most the campaign may spend in one UTC week (Monday to Sunday), fees included, in cents; what is earned beyond it is credited in later weeks */
+                                maxSpendPerWeekCents?: number;
+                                /**
+                                 * @description What happens when the budget is used up. `pause` (the default): the campaign waits as `budget_exhausted` and runs again when money is added. `end`: it is completed for good, and what is left of the budget after the holds is refunded
+                                 * @enum {string}
+                                 */
+                                onBudgetExhausted?: "pause" | "end";
+                                /** @description Required to publish. Cents paid per 1,000 verified views */
+                                cpmCents?: number;
+                                /** @description A different rate from a view count upward, ascending by fromViews */
+                                tiers?: {
+                                    fromViews: number;
+                                    cpmCents: number;
+                                }[];
+                                /** @description A different base rate for a platform, like {"tiktok": 300}; platforms not listed pay cpmCents. Tiers still apply above their view counts */
+                                cpmCentsByPlatform?: {
+                                    [key: string]: number;
+                                };
+                                /** @description A different base rate by the creator's country (the country on their profile, not where the viewers are: platforms do not report that), like {"US": 500}. Wins over cpmCentsByPlatform */
+                                cpmCentsByCountry?: {
+                                    [key: string]: number;
+                                };
+                                /**
+                                 * @description Which country cpmCentsByCountry reads. `profile` (the default): the country on the creator's profile. `audience`: the country most of the creator's viewers are in, where a connected account's own analytics say so (audience `verified`); a creator without verified audience figures is paid the platform or base rate, never a country rate on their own word
+                                 * @enum {string}
+                                 */
+                                countryRateBasis?: "profile" | "audience";
+                                /** @description The most of the budget, in percent, that publications on a platform may earn, like {"tiktok": 60, "youtube": 40}; platforms not listed have no limit of their own */
+                                budgetShareByPlatform?: {
+                                    [key: string]: number;
+                                };
+                                /**
+                                 * Format: uuid
+                                 * @description One of the organization's ambassador campaigns: creators who join this clipping campaign are entered in it too, so they earn per view and per referred customer. They get their referral link in that campaign
+                                 */
+                                referralCampaignId?: string;
+                                /** @description What the business may do with the clips beyond the creator's own post. Creators see it before they join; joining accepts it. Absent: nothing beyond the post itself */
+                                rights?: {
+                                    /**
+                                     * @description The business may repost the clip on its own channels, crediting the creator
+                                     * @default false
+                                     */
+                                    organicRepost: boolean;
+                                    /**
+                                     * @description The business may run the clip as a paid ad. The creator is then asked for an ad code for each verified clip (a TikTok Spark Ads code, a Meta partnership ad code): creator.publications.ad_code.set
+                                     * @default false
+                                     */
+                                    paidAds: boolean;
+                                    /** @description How long the rights last, counted from the day the clip is submitted; absent: for as long as the clip is online */
+                                    durationDays?: number;
+                                };
+                                /** @description A clip must stay online this many days after it is submitted; one taken down sooner loses what it earned. Keep holdDays at least as long, so the earnings are still on hold then */
+                                keepUpDays?: number;
+                                /** @description Views count for this many days after a clip is submitted; later views earn nothing. Absent: views count while the campaign runs */
+                                viewWindowDays?: number;
+                                /** @description The most clips one creator may submit in one UTC day; a submission beyond it is refused (422). Absent: no limit */
+                                maxClipsPerDay?: number;
+                                /** @description How many clips a week (Monday to Sunday, UTC) the campaign hopes for from each creator: active participants who are behind on Thursday are reminded once. A reminder only, never a penalty */
+                                minClipsPerWeek?: number;
+                                /**
+                                 * @description A publication earns nothing below this many views
+                                 * @default 0
+                                 */
+                                minQualifyingViews: number;
+                                /** @description The most one publication can earn, in cents */
+                                maxPayoutPerPublicationCents?: number;
+                                /** @description The most one creator can earn in the campaign, in cents */
+                                maxPayoutPerCreatorCents?: number;
+                                /**
+                                 * @description Flat bonus in cents for each approved publication
+                                 * @default 0
+                                 */
+                                publicationBonusCents: number;
+                                /** @description Creator-to-creator referral: paid from this campaign's budget to the creator whose invite link another creator signed up through, when that invited creator gets a first clip verified here. Once per invited creator, held like any earning. Absent: no such bonus */
+                                creatorReferralBonusCents?: number;
+                                /**
+                                 * @description One-time bonuses when a publication reaches a view count, ascending by views
+                                 * @default []
+                                 */
+                                milestones: {
+                                    views: number;
+                                    bonusCents: number;
+                                }[];
+                                /** @description Time-boxed raises of the rate. Views a clip gains inside a window earn the extra percent of its base rate (cpmCents, or its platform or country rate; tiers are not boosted), within maxPayoutPerPublicationCents. Views are counted when a clip is read from its platform (about every 6 hours), so the window's views are the growth from the last count before startsAt to the last count before endsAt; a clip first counted inside the window has all its views so far counted. Adding a boost to a running campaign (campaigns.terms.update) applies at once and tells the participants; keep past boosts in the list, removing one is a cut */
+                                boosts?: {
+                                    /** @description What creators are told, like "Double CPM weekend" */
+                                    name: string;
+                                    /** Format: date-time */
+                                    startsAt: string;
+                                    /** Format: date-time */
+                                    endsAt: string;
+                                    /** @description The rate during the boost as a percent of the clip's base rate: 200 pays double */
+                                    cpmPercent: number;
+                                }[];
+                                /** @description Prize pools: when a calendar month (UTC) closes, or the campaign completes or is cancelled (then on the views up to that moment), the `top` verified clips by views gained in that month share `amountCents`. Paid once per pool and month, as held earnings like any other; when the budget cannot cover it, what is left of the budget is paid. The unspent budget of a campaign that ended is refunded only after its last pools are paid */
+                                pools?: {
+                                    name: string;
+                                    /** @description Split equally between the winning clips' creators, paid from the budget; the platform fee is charged on top as on any earning */
+                                    amountCents: number;
+                                    /** @description How many clips win */
+                                    top: number;
+                                    /** @constant */
+                                    metric: "views";
+                                    /** @constant */
+                                    period: "month";
+                                }[];
+                                /** @description Needs referralCampaignId. A creator's rate (cpmCents, or their platform or country rate; tiers are not raised) rises by `perPaidCustomer` percent for each paying customer they referred in the linked program, up to `maxPercent`: {perPaidCustomer: 25, maxPercent: 100} pays double from the fourth customer on. Paying customers are counted from the program's recorded commissions on payments (refunded or voided ones do not count). The higher rate applies to all of the creator's clips the next time their views are counted, to views already counted too; what was already earned is never taken back when a customer is refunded */
+                                cpmBoost?: {
+                                    /** @description Percent added to the creator's rate for each paying customer they brought in through the linked referral program */
+                                    perPaidCustomer: number;
+                                    /**
+                                     * @description The most the rate can rise by, in percent
+                                     * @default 100
+                                     */
+                                    maxPercent: number;
+                                };
+                                /** @description When what creators earned in this campaign becomes payable. Payouts themselves are one per creator across all their campaigns, on the creator's own schedule and minimum: this decides when this campaign's earnings join their available balance */
+                                payout?: {
+                                    /**
+                                     * @description An earning whose hold has passed becomes payable on the schedule's next date (UTC): `weekly` every Monday, `biweekly` every second Monday, `monthly` the 1st. Absent: as soon as the hold has passed
+                                     * @enum {string}
+                                     */
+                                    schedule?: "weekly" | "biweekly" | "monthly";
+                                    /** @description A creator's earnings from this campaign become payable only once those past their hold add up to this much; when the campaign has ended they are released whatever the sum. Absent: no minimum */
+                                    minimumCents?: number;
+                                };
+                                /**
+                                 * @description Days earnings wait before they can be paid out (0 to 365)
+                                 * @default 7
+                                 */
+                                holdDays: number;
+                            } & {
+                                [key: string]: unknown;
+                            }) | ({
+                                /**
+                                 * @description Who gets in, as a waterfall of rules read top to bottom, by creator level, followers, country, verified audience and its share in a country, verified views, completed campaigns, approval rate or rating. Example: [{"when":{"verifiedAudience":true,"audienceCountry":"US","minAudiencePercent":50,"minFollowers":1000},"then":{"application":"approve"}},{"when":{"notCountries":["US","CA"]},"then":{"application":"reject"}},{"then":{"application":"review"}}]
+                                 * @default []
+                                 */
+                                controls: {
+                                    /** @description A label for your own reading */
+                                    name?: string;
+                                    /**
+                                     * @description Every condition given must hold; none given: everyone
+                                     * @default {}
+                                     */
+                                    when: {
+                                        /**
+                                         * @description Creators at this level or above (new, rising, pro, top: computed by Click Ambassador from a creator's record)
+                                         * @enum {string}
+                                         */
+                                        minLevel?: "new" | "rising" | "pro" | "top";
+                                        /**
+                                         * @description Creators at this level or below
+                                         * @enum {string}
+                                         */
+                                        maxLevel?: "new" | "rising" | "pro" | "top";
+                                        /** @description Followers of the creator's largest account (of the clip's account, for a clip) */
+                                        minFollowers?: number;
+                                        maxFollowers?: number;
+                                        /** @description Whether the creator's audience figures were read from a platform's own analytics */
+                                        verifiedAudience?: boolean;
+                                        /** @description Creators whose profile country is one of these; a creator without a country never matches */
+                                        countries?: string[];
+                                        /** @description Creators whose profile country is none of these, or who gave none: [{when:{notCountries:["US","CA"]},then:{application:"reject"}}] refuses everyone outside the two */
+                                        notCountries?: string[];
+                                        /** @description With minAudiencePercent: creators with at least that share of their audience in this country. Only verified audience figures count; a creator without them never matches */
+                                        audienceCountry?: string;
+                                        /** @description The share for audienceCountry; 1 when absent */
+                                        minAudiencePercent?: number;
+                                        /** @description Verified views of all the creator's approved publications on Click Ambassador */
+                                        minVerifiedViews?: number;
+                                        /** @description Campaigns and orders the creator has completed */
+                                        minCompleted?: number;
+                                        /** @description Percent of the creator's reviewed publications that were approved; a creator with none reviewed never matches */
+                                        minApprovalRate?: number;
+                                        /** @description The creator's average rating from businesses; a creator without ratings never matches */
+                                        minRating?: number;
+                                    };
+                                    /** @description What the rule sets: `application`, and `holdDays` (days their commissions wait before payout where Click Ambassador pays them, instead of the campaign's holdDays; where the program pays creators itself, its own hold applies). Drafts, views and rates belong to clipping campaigns */
+                                    then: {
+                                        /**
+                                         * @description What happens when such a creator joins or applies: in at once, held for a member to decide, or refused
+                                         * @enum {string}
+                                         */
+                                        application?: "approve" | "review" | "reject";
+                                        /** @description Days their earnings wait before payout, instead of the campaign's holdDays */
+                                        holdDays?: number;
+                                    };
+                                }[];
+                                /**
+                                 * Format: uri
+                                 * @description Required to publish. Where referral links send people
+                                 */
+                                destinationUrl?: string;
+                                /** @description Required to publish. What counts as a conversion: purchase, signup, lead, subscription */
+                                conversionEvent?: string;
+                                /** @description Required to publish. What a creator earns per conversion. One of: {type:percent, rateBps} (2000 = 20% of the sale); {type:fixed, amountCents}; {type:recurring, rateBps, durationMonths?} (every billing period when absent); {type:tiered, tiers:[{fromConversions, amountCents}]} (starts at conversion 1); {type:lead, amountCents}; {type:hybrid, activityAmountCents, commission: percent or fixed} */
+                                model?: {
+                                    /** @constant */
+                                    type: "percent";
+                                    rateBps: number;
+                                } | {
+                                    /** @constant */
+                                    type: "fixed";
+                                    amountCents: number;
+                                } | {
+                                    /** @constant */
+                                    type: "recurring";
+                                    rateBps: number;
+                                    durationMonths?: number;
+                                } | {
+                                    /** @constant */
+                                    type: "tiered";
+                                    tiers: {
+                                        fromConversions: number;
+                                        amountCents: number;
+                                    }[];
+                                } | {
+                                    /** @constant */
+                                    type: "lead";
+                                    amountCents: number;
+                                } | {
+                                    /** @constant */
+                                    type: "hybrid";
+                                    activityAmountCents: number;
+                                    commission: {
+                                        /** @constant */
+                                        type: "percent";
+                                        rateBps: number;
+                                    } | {
+                                        /** @constant */
+                                        type: "fixed";
+                                        amountCents: number;
+                                    };
+                                };
+                                /**
+                                 * @description How the budget is paid in. {mode:escrow} (default): the whole budget before publishing. {mode:rolling, minFloatCents}: publish once the float is paid in, then top up with campaigns.fund as it is spent; the campaign stops when the money runs out and resumes when more arrives; add autoTopUp {belowCents, amountCents} to charge the saved card by itself. {mode:postpaid}: nothing is paid in; the spend is invoiced each month, within the credit limit Click Ambassador has given the organization (organization.get shows it). Creators see the mode and the money available
+                                 * @default {
+                                 *       "mode": "escrow"
+                                 *     }
+                                 */
+                                funding: {
+                                    /** @constant */
+                                    mode: "escrow";
+                                } | {
+                                    /** @constant */
+                                    mode: "rolling";
+                                    /** @description What must be paid in before publishing, in cents; at least the most one publication can earn */
+                                    minFloatCents: number;
+                                    /** @description Charge the card saved at the first payment whenever the balance runs low, so the campaign never stops for lack of money. Needs one payment by card through campaigns.fund first */
+                                    autoTopUp?: {
+                                        /** @description Charge when less than this is left in the budget */
+                                        belowCents: number;
+                                        /** @description What each charge adds, in cents */
+                                        amountCents: number;
+                                        /** @description The most automatic top-ups may charge in one calendar month (UTC), in cents. Once reached nothing more is charged that month: the finance team is told once, and the campaign stops for lack of money as it would without top-ups, until funds are added by hand or the month turns. Absent: no ceiling */
+                                        maxPerMonthCents?: number;
+                                    };
+                                } | {
+                                    /** @constant */
+                                    mode: "postpaid";
+                                };
+                                /** @description The most the campaign may spend in one UTC day, fees included, in cents; what is earned beyond it is credited on later days */
+                                maxSpendPerDayCents?: number;
+                                /** @description The most the campaign may spend in one UTC week (Monday to Sunday), fees included, in cents; what is earned beyond it is credited in later weeks */
+                                maxSpendPerWeekCents?: number;
+                                /**
+                                 * @description What happens when the budget is used up. `pause` (the default): the campaign waits as `budget_exhausted` and runs again when money is added. `end`: it is completed for good, and what is left of the budget after the holds is refunded
+                                 * @enum {string}
+                                 */
+                                onBudgetExhausted?: "pause" | "end";
+                                /**
+                                 * @description Days after a click during which a conversion counts
+                                 * @default 30
+                                 */
+                                attributionWindowDays: number;
+                                /**
+                                 * @description Days a commission waits before it can be paid out (0 to 365)
+                                 * @default 30
+                                 */
+                                holdDays: number;
+                                /** @description When what creators earned in this campaign becomes payable. Payouts themselves are one per creator across all their campaigns, on the creator's own schedule and minimum: this decides when this campaign's earnings join their available balance */
+                                payout?: {
+                                    /**
+                                     * @description An earning whose hold has passed becomes payable on the schedule's next date (UTC): `weekly` every Monday, `biweekly` every second Monday, `monthly` the 1st. Absent: as soon as the hold has passed
+                                     * @enum {string}
+                                     */
+                                    schedule?: "weekly" | "biweekly" | "monthly";
+                                    /** @description A creator's earnings from this campaign become payable only once those past their hold add up to this much; when the campaign has ended they are released whatever the sum. Absent: no minimum */
+                                    minimumCents?: number;
+                                };
+                                /** @description Required to publish (name). What creators promote */
+                                product?: {
+                                    name: string;
+                                    description?: string;
+                                    targetAudience?: string;
+                                    /** Format: uri */
+                                    url?: string;
+                                };
+                            } & {
+                                [key: string]: unknown;
+                            });
+                            /**
+                             * @description The creative brief creators work from. Publishing needs `objective`
+                             * @example {
+                             *       "objective": "Show the product in daily use",
+                             *       "messaging": "Fast setup, no card needed",
+                             *       "hashtags": [
+                             *         "#acme"
+                             *       ],
+                             *       "angles": [
+                             *         "Before and after",
+                             *         "A day with it"
+                             *       ],
+                             *       "prohibitedClaims": [
+                             *         "Guaranteed results"
+                             *       ],
+                             *       "lengthGuidance": "15 to 45 seconds",
+                             *       "minSeconds": 15,
+                             *       "maxSeconds": 45,
+                             *       "aspectRatio": "9:16",
+                             *       "disclosure": "#ad",
+                             *       "exampleUrls": [
+                             *         "https://www.tiktok.com/@acme/video/1"
+                             *       ]
+                             *     }
+                             */
                             brief: {
+                                /** @description Required to publish. What the content should achieve */
+                                objective?: string;
+                                /** @description Key points to get across */
+                                messaging?: string;
+                                /**
+                                 * @description Accounts or names every publication must mention
+                                 * @default []
+                                 */
+                                requiredMentions: string[];
+                                /**
+                                 * @description Names that must be said out loud in the video, checked against what is heard in a draft
+                                 * @default []
+                                 */
+                                spokenMentions: string[];
+                                /**
+                                 * @description Hashtags every publication must carry
+                                 * @default []
+                                 */
+                                hashtags: string[];
+                                /**
+                                 * @description Things creators must not say
+                                 * @default []
+                                 */
+                                prohibitedClaims: string[];
+                                /**
+                                 * @description Content angles creators pick from when they send a draft or a clip, each with its own hooks, beats, examples and optionally its own rate. A plain string is an angle of that name and nothing more
+                                 * @default []
+                                 */
+                                angles: ({
+                                    /** @description What a draft or clip names as its `angle`; fixed once clips carry it */
+                                    id: string;
+                                    name: string;
+                                    /**
+                                     * @description Approved opening lines creators can use
+                                     * @default []
+                                     */
+                                    hooks: string[];
+                                    /**
+                                     * @description What the clip must show or say, in order
+                                     * @default []
+                                     */
+                                    beats: string[];
+                                    /**
+                                     * @description Clips that show this angle done well
+                                     * @default []
+                                     */
+                                    exampleUrls: string[];
+                                    /** @description This angle's rate as a percent of what the clip would otherwise earn per 1,000 views: 120 pays a fifth more. Fixed once the campaign is published */
+                                    cpmPercent?: number;
+                                } | string)[];
+                                /** @description How long a clip should be, like 15 to 45 seconds */
+                                lengthGuidance?: string;
+                                /** @description Shortest clip accepted, in seconds; drafts are checked against it */
+                                minSeconds?: number;
+                                /** @description Longest clip accepted, in seconds; drafts are checked against it */
+                                maxSeconds?: number;
+                                /**
+                                 * @description The frame a clip must have; drafts are checked against it
+                                 * @enum {string}
+                                 */
+                                aspectRatio?: "9:16" | "16:9" | "1:1" | "4:5";
+                                /** @description Captions, format, watermark and similar rules */
+                                editingRequirements?: string;
+                                /**
+                                 * @description A note per platform, keyed by platform name
+                                 * @default {}
+                                 */
+                                platformNotes: {
+                                    [key: string]: string;
+                                };
+                                /** @description The ad disclosure creators must use, like #ad */
+                                disclosure?: string;
+                                /** @description How and when to post */
+                                publicationInstructions?: string;
+                                /**
+                                 * @description Links to content that shows the style wanted
+                                 * @default []
+                                 */
+                                exampleUrls: string[];
+                            } & {
                                 [key: string]: unknown;
                             };
+                            /** @description The listing: cover, gallery, highlights, FAQ, application questions and perks (campaigns.listing.update) */
                             presentation: {
+                                /**
+                                 * @default {
+                                 *       "order": [],
+                                 *       "hidden": []
+                                 *     }
+                                 */
+                                sections: {
+                                    /**
+                                     * @description Sections in the order the listing shows them; ones left out follow in the usual order
+                                     * @default []
+                                     */
+                                    order: ("stats" | "about" | "gallery" | "clips" | "offer" | "pay" | "calculator" | "perks" | "brief" | "eligibility" | "questions" | "faq" | "dates")[];
+                                    /**
+                                     * @description Sections the listing leaves out. `pay`, `brief` and `eligibility` are always shown. `clips`: example clips, the campaign's most viewed verified clips of creators who agreed to be shown
+                                     * @default []
+                                     */
+                                    hidden: ("stats" | "about" | "gallery" | "clips" | "offer" | "pay" | "calculator" | "perks" | "brief" | "eligibility" | "questions" | "faq" | "dates")[];
+                                };
+                                /**
+                                 * @description The language the listing's own text is written in
+                                 * @default en
+                                 */
+                                language: string;
+                                /** @description The listing's title on cards and the campaign page, in place of the campaign name */
+                                headline?: string;
+                                /** @description The listing's description on cards and the campaign page, in place of the campaign description */
+                                summary?: string;
+                                /**
+                                 * @description The listing's text in other languages, keyed by locale (`es`, `pt-BR`): `headline`, `summary`, `highlights`, `faq`, written by the business. The public listing picks one from the visitor's browser languages, the creator workspace from the creator's languages; nothing is translated by machine
+                                 * @default {}
+                                 */
+                                translations: {
+                                    [key: string]: {
+                                        /** @description The listing's title, in place of the campaign name */
+                                        headline?: string;
+                                        /** @description In place of the campaign description */
+                                        summary?: string;
+                                        highlights?: string[];
+                                        faq?: {
+                                            question: string;
+                                            answer: string;
+                                        }[];
+                                    };
+                                };
+                                /** Format: uri */
+                                coverUrl?: string;
+                                /**
+                                 * @description Pictures and videos of the listing. Each is an image address, or {url, type, caption}: an address you host or the `url` assets.upload_url returned; a video is an uploaded file or a YouTube or TikTok link
+                                 * @default []
+                                 */
+                                gallery: (string | {
+                                    /** Format: uri */
+                                    url: string;
+                                    /**
+                                     * @default image
+                                     * @enum {string}
+                                     */
+                                    type: "image" | "video";
+                                    caption?: string;
+                                })[];
+                                /**
+                                 * @description Counts the listing shows, computed from records: creators (accepted creators), clips (verified publications), paid (paid out to creators). Each appears once it is above zero
+                                 * @default []
+                                 */
+                                liveStats: ("creators" | "clips" | "paid")[];
+                                /** @default [] */
+                                highlights: string[];
+                                /** @default [] */
+                                faq: {
+                                    question: string;
+                                    answer: string;
+                                }[];
+                                /** @default [] */
+                                questions: {
+                                    id: string;
+                                    label: string;
+                                    /** @enum {string} */
+                                    type: "short_text" | "long_text" | "single_choice" | "link" | "file";
+                                    /** @default [] */
+                                    options: string[];
+                                    /** @default false */
+                                    required: boolean;
+                                }[];
+                                welcomeMessage?: string;
+                                /** @default [] */
+                                perks: string[];
+                            } & {
                                 [key: string]: unknown;
                             };
                             currency: string;
@@ -12685,21 +14772,725 @@ export interface operations {
                             sandbox: boolean;
                             /** @enum {string} */
                             accessMode: "public" | "application" | "invite_only";
+                            listed: boolean;
                             startsAt: string | null;
                             endsAt: string | null;
                             platforms: string[];
                             industry: string | null;
+                            /**
+                             * @description Who may join. Every field is optional; an empty object lets anyone in
+                             * @example {
+                             *       "countries": [
+                             *         "US",
+                             *         "CA"
+                             *       ],
+                             *       "minFollowers": 1000,
+                             *       "requireVerifiedAccount": true
+                             *     }
+                             */
                             eligibility: {
+                                /**
+                                 * @description ISO 3166-1 alpha-2 codes creators must be in; empty means worldwide
+                                 * @default []
+                                 */
+                                countries: string[];
+                                /**
+                                 * @description Platforms a creator needs a connected account on; empty means the campaign's platforms
+                                 * @default []
+                                 */
+                                platforms: ("tiktok" | "instagram" | "youtube" | "facebook" | "x")[];
+                                /** @description Followers needed on one connected account; 0, null or absent means no minimum */
+                                minFollowers?: number | null;
+                                /**
+                                 * @description Category slugs from public.categories.list the creator must work in; empty means any
+                                 * @default []
+                                 */
+                                categories: string[];
+                                /**
+                                 * @description Only creators with a verified social account
+                                 * @default false
+                                 */
+                                requireVerifiedAccount: boolean;
+                                /**
+                                 * @description Public campaigns: hold joiners until a member approves them
+                                 * @default false
+                                 */
+                                requireApproval: boolean;
+                                /**
+                                 * @description Application campaigns: accept eligible applicants without review
+                                 * @default false
+                                 */
+                                autoApprove: boolean;
+                                /** @description The most creators the campaign holds at once (accepted or suspended). A creator who would get in while it is full is `waitlisted`, and the one waiting longest takes the next seat that frees; null or absent: no limit */
+                                maxActiveCreators?: number | null;
+                            } & {
                                 [key: string]: unknown;
                             };
-                            /** @description Compensation and program settings. A connected program's credentials are reduced to their kind; secrets never leave the server */
+                            /**
+                             * @description Compensation and program settings, by campaign type. A connected program's credentials are reduced to their kind; secrets never leave the server
+                             * @example {
+                             *       "cpmCents": 300,
+                             *       "minQualifyingViews": 1000,
+                             *       "maxPayoutPerPublicationCents": 50000,
+                             *       "maxPayoutPerCreatorCents": 200000,
+                             *       "publicationBonusCents": 500,
+                             *       "milestones": [
+                             *         {
+                             *           "views": 100000,
+                             *           "bonusCents": 2500
+                             *         }
+                             *       ],
+                             *       "holdDays": 7
+                             *     }
+                             * @example {
+                             *       "destinationUrl": "https://acme.example/signup",
+                             *       "conversionEvent": "purchase",
+                             *       "model": {
+                             *         "type": "percent",
+                             *         "rateBps": 2000
+                             *       },
+                             *       "attributionWindowDays": 30,
+                             *       "holdDays": 30,
+                             *       "product": {
+                             *         "name": "Acme Pro",
+                             *         "description": "Team plan",
+                             *         "targetAudience": "Small agencies",
+                             *         "url": "https://acme.example/pro"
+                             *       }
+                             *     }
+                             */
                             config: {
                                 [key: string]: unknown;
-                            };
+                            } | ({
+                                /**
+                                 * @description Who is handled how, as a waterfall of rules read top to bottom: by creator level, followers, country, verified audience and its share in a country, verified views, completed campaigns, approval rate, rating, platform or a creator's first clips, set whether they are let in, need drafts, have their views approved before they earn, how long earnings are held, their rate and their cap. Example: [{"when":{"maxLevel":"new"},"then":{"views":"review","autoViews":10000,"holdDays":14}},{"when":{"minLevel":"top"},"then":{"cpmPercent":150,"holdDays":0}}]
+                                 * @default []
+                                 */
+                                controls: {
+                                    /** @description A label for your own reading */
+                                    name?: string;
+                                    /**
+                                     * @description Every condition given must hold; none given: everyone
+                                     * @default {}
+                                     */
+                                    when: {
+                                        /**
+                                         * @description Creators at this level or above (new, rising, pro, top: computed by Click Ambassador from a creator's record)
+                                         * @enum {string}
+                                         */
+                                        minLevel?: "new" | "rising" | "pro" | "top";
+                                        /**
+                                         * @description Creators at this level or below
+                                         * @enum {string}
+                                         */
+                                        maxLevel?: "new" | "rising" | "pro" | "top";
+                                        /** @description Followers of the creator's largest account (of the clip's account, for a clip) */
+                                        minFollowers?: number;
+                                        maxFollowers?: number;
+                                        /** @description Whether the creator's audience figures were read from a platform's own analytics */
+                                        verifiedAudience?: boolean;
+                                        /** @description Creators whose profile country is one of these; a creator without a country never matches */
+                                        countries?: string[];
+                                        /** @description Creators whose profile country is none of these, or who gave none: [{when:{notCountries:["US","CA"]},then:{application:"reject"}}] refuses everyone outside the two */
+                                        notCountries?: string[];
+                                        /** @description With minAudiencePercent: creators with at least that share of their audience in this country. Only verified audience figures count; a creator without them never matches */
+                                        audienceCountry?: string;
+                                        /** @description The share for audienceCountry; 1 when absent */
+                                        minAudiencePercent?: number;
+                                        /** @description Verified views of all the creator's approved publications on Click Ambassador */
+                                        minVerifiedViews?: number;
+                                        /** @description Campaigns and orders the creator has completed */
+                                        minCompleted?: number;
+                                        /** @description Percent of the creator's reviewed publications that were approved; a creator with none reviewed never matches */
+                                        minApprovalRate?: number;
+                                        /** @description The creator's average rating from businesses; a creator without ratings never matches */
+                                        minRating?: number;
+                                        /** @description Clips on these platforms only; such a rule says nothing about applications */
+                                        platforms?: ("tiktok" | "instagram" | "youtube" | "facebook" | "x")[];
+                                        /** @description Only the creator's first N clips in this campaign (a trial period); such a rule says nothing about applications */
+                                        firstClips?: number;
+                                    };
+                                    /** @description What the rule sets. A setting left out is taken from the next rule that matches and has it */
+                                    then: {
+                                        /**
+                                         * @description What happens when such a creator joins or applies: in at once, held for a member to decide, or refused
+                                         * @enum {string}
+                                         */
+                                        application?: "approve" | "review" | "reject";
+                                        /**
+                                         * @description Whether each of their clips needs an approved draft first, whatever `approval.content` says
+                                         * @enum {string}
+                                         */
+                                        drafts?: "required" | "not_required";
+                                        /**
+                                         * @description `auto`: views earn as the platform reports them. `review`: a clip's views earn only once a member has approved them (publications.views.approve)
+                                         * @enum {string}
+                                         */
+                                        views?: "auto" | "review";
+                                        /** @description With `views: review`: this many views of a clip earn without approval; only what is beyond waits */
+                                        autoViews?: number;
+                                        /** @description Days their earnings wait before payout, instead of the campaign's holdDays */
+                                        holdDays?: number;
+                                        /** @description Their base rate as a percent of the campaign's: 150 pays one and a half times cpmCents */
+                                        cpmPercent?: number;
+                                        /** @description The most they can earn in the campaign, instead of the campaign's cap */
+                                        maxPayoutPerCreatorCents?: number;
+                                        /** @description The most clips they may submit in one UTC day, instead of the campaign's maxClipsPerDay */
+                                        maxClipsPerDay?: number;
+                                    };
+                                }[];
+                                /**
+                                 * @description Content approval before posting. Drafts go through creator.drafts.submit and drafts.approve / drafts.request_changes / drafts.reject
+                                 * @default {
+                                 *       "content": "off",
+                                 *       "maxRevisions": 2
+                                 *     }
+                                 */
+                                approval: {
+                                    /**
+                                     * @description `off`: post, then review. `audition`: the application must carry a sample (a required link or file question). `first_post`: a creator's first publication needs an approved draft. `every_post`: every publication does
+                                     * @default off
+                                     * @enum {string}
+                                     */
+                                    content: "off" | "audition" | "first_post" | "every_post";
+                                    /**
+                                     * @description How often changes can be requested on one draft before it must be approved or rejected
+                                     * @default 2
+                                     */
+                                    maxRevisions: number;
+                                    /** @description Paid once to each creator, from the budget, when their first draft is approved (or, with `audition`, when their application is): pay for the sample itself, whatever the clip later earns */
+                                    sampleFeeCents?: number;
+                                    /** @description A draft unanswered this long is approved by itself, so creators are not left waiting; absent means it waits */
+                                    slaHours?: number;
+                                };
+                                /**
+                                 * @description How the budget is paid in. {mode:escrow} (default): the whole budget before publishing. {mode:rolling, minFloatCents}: publish once the float is paid in, then top up with campaigns.fund as it is spent; the campaign stops when the money runs out and resumes when more arrives; add autoTopUp {belowCents, amountCents} to charge the saved card by itself. {mode:postpaid}: nothing is paid in; the spend is invoiced each month, within the credit limit Click Ambassador has given the organization (organization.get shows it). Creators see the mode and the money available
+                                 * @default {
+                                 *       "mode": "escrow"
+                                 *     }
+                                 */
+                                funding: {
+                                    /** @constant */
+                                    mode: "escrow";
+                                } | {
+                                    /** @constant */
+                                    mode: "rolling";
+                                    /** @description What must be paid in before publishing, in cents; at least the most one publication can earn */
+                                    minFloatCents: number;
+                                    /** @description Charge the card saved at the first payment whenever the balance runs low, so the campaign never stops for lack of money. Needs one payment by card through campaigns.fund first */
+                                    autoTopUp?: {
+                                        /** @description Charge when less than this is left in the budget */
+                                        belowCents: number;
+                                        /** @description What each charge adds, in cents */
+                                        amountCents: number;
+                                        /** @description The most automatic top-ups may charge in one calendar month (UTC), in cents. Once reached nothing more is charged that month: the finance team is told once, and the campaign stops for lack of money as it would without top-ups, until funds are added by hand or the month turns. Absent: no ceiling */
+                                        maxPerMonthCents?: number;
+                                    };
+                                } | {
+                                    /** @constant */
+                                    mode: "postpaid";
+                                };
+                                /** @description The most the campaign may spend in one UTC day, fees included, in cents; what is earned beyond it is credited on later days */
+                                maxSpendPerDayCents?: number;
+                                /** @description The most the campaign may spend in one UTC week (Monday to Sunday), fees included, in cents; what is earned beyond it is credited in later weeks */
+                                maxSpendPerWeekCents?: number;
+                                /**
+                                 * @description What happens when the budget is used up. `pause` (the default): the campaign waits as `budget_exhausted` and runs again when money is added. `end`: it is completed for good, and what is left of the budget after the holds is refunded
+                                 * @enum {string}
+                                 */
+                                onBudgetExhausted?: "pause" | "end";
+                                /** @description Required to publish. Cents paid per 1,000 verified views */
+                                cpmCents?: number;
+                                /** @description A different rate from a view count upward, ascending by fromViews */
+                                tiers?: {
+                                    fromViews: number;
+                                    cpmCents: number;
+                                }[];
+                                /** @description A different base rate for a platform, like {"tiktok": 300}; platforms not listed pay cpmCents. Tiers still apply above their view counts */
+                                cpmCentsByPlatform?: {
+                                    [key: string]: number;
+                                };
+                                /** @description A different base rate by the creator's country (the country on their profile, not where the viewers are: platforms do not report that), like {"US": 500}. Wins over cpmCentsByPlatform */
+                                cpmCentsByCountry?: {
+                                    [key: string]: number;
+                                };
+                                /**
+                                 * @description Which country cpmCentsByCountry reads. `profile` (the default): the country on the creator's profile. `audience`: the country most of the creator's viewers are in, where a connected account's own analytics say so (audience `verified`); a creator without verified audience figures is paid the platform or base rate, never a country rate on their own word
+                                 * @enum {string}
+                                 */
+                                countryRateBasis?: "profile" | "audience";
+                                /** @description The most of the budget, in percent, that publications on a platform may earn, like {"tiktok": 60, "youtube": 40}; platforms not listed have no limit of their own */
+                                budgetShareByPlatform?: {
+                                    [key: string]: number;
+                                };
+                                /**
+                                 * Format: uuid
+                                 * @description One of the organization's ambassador campaigns: creators who join this clipping campaign are entered in it too, so they earn per view and per referred customer. They get their referral link in that campaign
+                                 */
+                                referralCampaignId?: string;
+                                /** @description What the business may do with the clips beyond the creator's own post. Creators see it before they join; joining accepts it. Absent: nothing beyond the post itself */
+                                rights?: {
+                                    /**
+                                     * @description The business may repost the clip on its own channels, crediting the creator
+                                     * @default false
+                                     */
+                                    organicRepost: boolean;
+                                    /**
+                                     * @description The business may run the clip as a paid ad. The creator is then asked for an ad code for each verified clip (a TikTok Spark Ads code, a Meta partnership ad code): creator.publications.ad_code.set
+                                     * @default false
+                                     */
+                                    paidAds: boolean;
+                                    /** @description How long the rights last, counted from the day the clip is submitted; absent: for as long as the clip is online */
+                                    durationDays?: number;
+                                };
+                                /** @description A clip must stay online this many days after it is submitted; one taken down sooner loses what it earned. Keep holdDays at least as long, so the earnings are still on hold then */
+                                keepUpDays?: number;
+                                /** @description Views count for this many days after a clip is submitted; later views earn nothing. Absent: views count while the campaign runs */
+                                viewWindowDays?: number;
+                                /** @description The most clips one creator may submit in one UTC day; a submission beyond it is refused (422). Absent: no limit */
+                                maxClipsPerDay?: number;
+                                /** @description How many clips a week (Monday to Sunday, UTC) the campaign hopes for from each creator: active participants who are behind on Thursday are reminded once. A reminder only, never a penalty */
+                                minClipsPerWeek?: number;
+                                /**
+                                 * @description A publication earns nothing below this many views
+                                 * @default 0
+                                 */
+                                minQualifyingViews: number;
+                                /** @description The most one publication can earn, in cents */
+                                maxPayoutPerPublicationCents?: number;
+                                /** @description The most one creator can earn in the campaign, in cents */
+                                maxPayoutPerCreatorCents?: number;
+                                /**
+                                 * @description Flat bonus in cents for each approved publication
+                                 * @default 0
+                                 */
+                                publicationBonusCents: number;
+                                /** @description Creator-to-creator referral: paid from this campaign's budget to the creator whose invite link another creator signed up through, when that invited creator gets a first clip verified here. Once per invited creator, held like any earning. Absent: no such bonus */
+                                creatorReferralBonusCents?: number;
+                                /**
+                                 * @description One-time bonuses when a publication reaches a view count, ascending by views
+                                 * @default []
+                                 */
+                                milestones: {
+                                    views: number;
+                                    bonusCents: number;
+                                }[];
+                                /** @description Time-boxed raises of the rate. Views a clip gains inside a window earn the extra percent of its base rate (cpmCents, or its platform or country rate; tiers are not boosted), within maxPayoutPerPublicationCents. Views are counted when a clip is read from its platform (about every 6 hours), so the window's views are the growth from the last count before startsAt to the last count before endsAt; a clip first counted inside the window has all its views so far counted. Adding a boost to a running campaign (campaigns.terms.update) applies at once and tells the participants; keep past boosts in the list, removing one is a cut */
+                                boosts?: {
+                                    /** @description What creators are told, like "Double CPM weekend" */
+                                    name: string;
+                                    /** Format: date-time */
+                                    startsAt: string;
+                                    /** Format: date-time */
+                                    endsAt: string;
+                                    /** @description The rate during the boost as a percent of the clip's base rate: 200 pays double */
+                                    cpmPercent: number;
+                                }[];
+                                /** @description Prize pools: when a calendar month (UTC) closes, or the campaign completes or is cancelled (then on the views up to that moment), the `top` verified clips by views gained in that month share `amountCents`. Paid once per pool and month, as held earnings like any other; when the budget cannot cover it, what is left of the budget is paid. The unspent budget of a campaign that ended is refunded only after its last pools are paid */
+                                pools?: {
+                                    name: string;
+                                    /** @description Split equally between the winning clips' creators, paid from the budget; the platform fee is charged on top as on any earning */
+                                    amountCents: number;
+                                    /** @description How many clips win */
+                                    top: number;
+                                    /** @constant */
+                                    metric: "views";
+                                    /** @constant */
+                                    period: "month";
+                                }[];
+                                /** @description Needs referralCampaignId. A creator's rate (cpmCents, or their platform or country rate; tiers are not raised) rises by `perPaidCustomer` percent for each paying customer they referred in the linked program, up to `maxPercent`: {perPaidCustomer: 25, maxPercent: 100} pays double from the fourth customer on. Paying customers are counted from the program's recorded commissions on payments (refunded or voided ones do not count). The higher rate applies to all of the creator's clips the next time their views are counted, to views already counted too; what was already earned is never taken back when a customer is refunded */
+                                cpmBoost?: {
+                                    /** @description Percent added to the creator's rate for each paying customer they brought in through the linked referral program */
+                                    perPaidCustomer: number;
+                                    /**
+                                     * @description The most the rate can rise by, in percent
+                                     * @default 100
+                                     */
+                                    maxPercent: number;
+                                };
+                                /** @description When what creators earned in this campaign becomes payable. Payouts themselves are one per creator across all their campaigns, on the creator's own schedule and minimum: this decides when this campaign's earnings join their available balance */
+                                payout?: {
+                                    /**
+                                     * @description An earning whose hold has passed becomes payable on the schedule's next date (UTC): `weekly` every Monday, `biweekly` every second Monday, `monthly` the 1st. Absent: as soon as the hold has passed
+                                     * @enum {string}
+                                     */
+                                    schedule?: "weekly" | "biweekly" | "monthly";
+                                    /** @description A creator's earnings from this campaign become payable only once those past their hold add up to this much; when the campaign has ended they are released whatever the sum. Absent: no minimum */
+                                    minimumCents?: number;
+                                };
+                                /**
+                                 * @description Days earnings wait before they can be paid out (0 to 365)
+                                 * @default 7
+                                 */
+                                holdDays: number;
+                            } & {
+                                [key: string]: unknown;
+                            }) | ({
+                                /**
+                                 * @description Who gets in, as a waterfall of rules read top to bottom, by creator level, followers, country, verified audience and its share in a country, verified views, completed campaigns, approval rate or rating. Example: [{"when":{"verifiedAudience":true,"audienceCountry":"US","minAudiencePercent":50,"minFollowers":1000},"then":{"application":"approve"}},{"when":{"notCountries":["US","CA"]},"then":{"application":"reject"}},{"then":{"application":"review"}}]
+                                 * @default []
+                                 */
+                                controls: {
+                                    /** @description A label for your own reading */
+                                    name?: string;
+                                    /**
+                                     * @description Every condition given must hold; none given: everyone
+                                     * @default {}
+                                     */
+                                    when: {
+                                        /**
+                                         * @description Creators at this level or above (new, rising, pro, top: computed by Click Ambassador from a creator's record)
+                                         * @enum {string}
+                                         */
+                                        minLevel?: "new" | "rising" | "pro" | "top";
+                                        /**
+                                         * @description Creators at this level or below
+                                         * @enum {string}
+                                         */
+                                        maxLevel?: "new" | "rising" | "pro" | "top";
+                                        /** @description Followers of the creator's largest account (of the clip's account, for a clip) */
+                                        minFollowers?: number;
+                                        maxFollowers?: number;
+                                        /** @description Whether the creator's audience figures were read from a platform's own analytics */
+                                        verifiedAudience?: boolean;
+                                        /** @description Creators whose profile country is one of these; a creator without a country never matches */
+                                        countries?: string[];
+                                        /** @description Creators whose profile country is none of these, or who gave none: [{when:{notCountries:["US","CA"]},then:{application:"reject"}}] refuses everyone outside the two */
+                                        notCountries?: string[];
+                                        /** @description With minAudiencePercent: creators with at least that share of their audience in this country. Only verified audience figures count; a creator without them never matches */
+                                        audienceCountry?: string;
+                                        /** @description The share for audienceCountry; 1 when absent */
+                                        minAudiencePercent?: number;
+                                        /** @description Verified views of all the creator's approved publications on Click Ambassador */
+                                        minVerifiedViews?: number;
+                                        /** @description Campaigns and orders the creator has completed */
+                                        minCompleted?: number;
+                                        /** @description Percent of the creator's reviewed publications that were approved; a creator with none reviewed never matches */
+                                        minApprovalRate?: number;
+                                        /** @description The creator's average rating from businesses; a creator without ratings never matches */
+                                        minRating?: number;
+                                    };
+                                    /** @description What the rule sets: `application`, and `holdDays` (days their commissions wait before payout where Click Ambassador pays them, instead of the campaign's holdDays; where the program pays creators itself, its own hold applies). Drafts, views and rates belong to clipping campaigns */
+                                    then: {
+                                        /**
+                                         * @description What happens when such a creator joins or applies: in at once, held for a member to decide, or refused
+                                         * @enum {string}
+                                         */
+                                        application?: "approve" | "review" | "reject";
+                                        /** @description Days their earnings wait before payout, instead of the campaign's holdDays */
+                                        holdDays?: number;
+                                    };
+                                }[];
+                                /**
+                                 * Format: uri
+                                 * @description Required to publish. Where referral links send people
+                                 */
+                                destinationUrl?: string;
+                                /** @description Required to publish. What counts as a conversion: purchase, signup, lead, subscription */
+                                conversionEvent?: string;
+                                /** @description Required to publish. What a creator earns per conversion. One of: {type:percent, rateBps} (2000 = 20% of the sale); {type:fixed, amountCents}; {type:recurring, rateBps, durationMonths?} (every billing period when absent); {type:tiered, tiers:[{fromConversions, amountCents}]} (starts at conversion 1); {type:lead, amountCents}; {type:hybrid, activityAmountCents, commission: percent or fixed} */
+                                model?: {
+                                    /** @constant */
+                                    type: "percent";
+                                    rateBps: number;
+                                } | {
+                                    /** @constant */
+                                    type: "fixed";
+                                    amountCents: number;
+                                } | {
+                                    /** @constant */
+                                    type: "recurring";
+                                    rateBps: number;
+                                    durationMonths?: number;
+                                } | {
+                                    /** @constant */
+                                    type: "tiered";
+                                    tiers: {
+                                        fromConversions: number;
+                                        amountCents: number;
+                                    }[];
+                                } | {
+                                    /** @constant */
+                                    type: "lead";
+                                    amountCents: number;
+                                } | {
+                                    /** @constant */
+                                    type: "hybrid";
+                                    activityAmountCents: number;
+                                    commission: {
+                                        /** @constant */
+                                        type: "percent";
+                                        rateBps: number;
+                                    } | {
+                                        /** @constant */
+                                        type: "fixed";
+                                        amountCents: number;
+                                    };
+                                };
+                                /**
+                                 * @description How the budget is paid in. {mode:escrow} (default): the whole budget before publishing. {mode:rolling, minFloatCents}: publish once the float is paid in, then top up with campaigns.fund as it is spent; the campaign stops when the money runs out and resumes when more arrives; add autoTopUp {belowCents, amountCents} to charge the saved card by itself. {mode:postpaid}: nothing is paid in; the spend is invoiced each month, within the credit limit Click Ambassador has given the organization (organization.get shows it). Creators see the mode and the money available
+                                 * @default {
+                                 *       "mode": "escrow"
+                                 *     }
+                                 */
+                                funding: {
+                                    /** @constant */
+                                    mode: "escrow";
+                                } | {
+                                    /** @constant */
+                                    mode: "rolling";
+                                    /** @description What must be paid in before publishing, in cents; at least the most one publication can earn */
+                                    minFloatCents: number;
+                                    /** @description Charge the card saved at the first payment whenever the balance runs low, so the campaign never stops for lack of money. Needs one payment by card through campaigns.fund first */
+                                    autoTopUp?: {
+                                        /** @description Charge when less than this is left in the budget */
+                                        belowCents: number;
+                                        /** @description What each charge adds, in cents */
+                                        amountCents: number;
+                                        /** @description The most automatic top-ups may charge in one calendar month (UTC), in cents. Once reached nothing more is charged that month: the finance team is told once, and the campaign stops for lack of money as it would without top-ups, until funds are added by hand or the month turns. Absent: no ceiling */
+                                        maxPerMonthCents?: number;
+                                    };
+                                } | {
+                                    /** @constant */
+                                    mode: "postpaid";
+                                };
+                                /** @description The most the campaign may spend in one UTC day, fees included, in cents; what is earned beyond it is credited on later days */
+                                maxSpendPerDayCents?: number;
+                                /** @description The most the campaign may spend in one UTC week (Monday to Sunday), fees included, in cents; what is earned beyond it is credited in later weeks */
+                                maxSpendPerWeekCents?: number;
+                                /**
+                                 * @description What happens when the budget is used up. `pause` (the default): the campaign waits as `budget_exhausted` and runs again when money is added. `end`: it is completed for good, and what is left of the budget after the holds is refunded
+                                 * @enum {string}
+                                 */
+                                onBudgetExhausted?: "pause" | "end";
+                                /**
+                                 * @description Days after a click during which a conversion counts
+                                 * @default 30
+                                 */
+                                attributionWindowDays: number;
+                                /**
+                                 * @description Days a commission waits before it can be paid out (0 to 365)
+                                 * @default 30
+                                 */
+                                holdDays: number;
+                                /** @description When what creators earned in this campaign becomes payable. Payouts themselves are one per creator across all their campaigns, on the creator's own schedule and minimum: this decides when this campaign's earnings join their available balance */
+                                payout?: {
+                                    /**
+                                     * @description An earning whose hold has passed becomes payable on the schedule's next date (UTC): `weekly` every Monday, `biweekly` every second Monday, `monthly` the 1st. Absent: as soon as the hold has passed
+                                     * @enum {string}
+                                     */
+                                    schedule?: "weekly" | "biweekly" | "monthly";
+                                    /** @description A creator's earnings from this campaign become payable only once those past their hold add up to this much; when the campaign has ended they are released whatever the sum. Absent: no minimum */
+                                    minimumCents?: number;
+                                };
+                                /** @description Required to publish (name). What creators promote */
+                                product?: {
+                                    name: string;
+                                    description?: string;
+                                    targetAudience?: string;
+                                    /** Format: uri */
+                                    url?: string;
+                                };
+                            } & {
+                                [key: string]: unknown;
+                            });
+                            /**
+                             * @description The creative brief creators work from. Publishing needs `objective`
+                             * @example {
+                             *       "objective": "Show the product in daily use",
+                             *       "messaging": "Fast setup, no card needed",
+                             *       "hashtags": [
+                             *         "#acme"
+                             *       ],
+                             *       "angles": [
+                             *         "Before and after",
+                             *         "A day with it"
+                             *       ],
+                             *       "prohibitedClaims": [
+                             *         "Guaranteed results"
+                             *       ],
+                             *       "lengthGuidance": "15 to 45 seconds",
+                             *       "minSeconds": 15,
+                             *       "maxSeconds": 45,
+                             *       "aspectRatio": "9:16",
+                             *       "disclosure": "#ad",
+                             *       "exampleUrls": [
+                             *         "https://www.tiktok.com/@acme/video/1"
+                             *       ]
+                             *     }
+                             */
                             brief: {
+                                /** @description Required to publish. What the content should achieve */
+                                objective?: string;
+                                /** @description Key points to get across */
+                                messaging?: string;
+                                /**
+                                 * @description Accounts or names every publication must mention
+                                 * @default []
+                                 */
+                                requiredMentions: string[];
+                                /**
+                                 * @description Names that must be said out loud in the video, checked against what is heard in a draft
+                                 * @default []
+                                 */
+                                spokenMentions: string[];
+                                /**
+                                 * @description Hashtags every publication must carry
+                                 * @default []
+                                 */
+                                hashtags: string[];
+                                /**
+                                 * @description Things creators must not say
+                                 * @default []
+                                 */
+                                prohibitedClaims: string[];
+                                /**
+                                 * @description Content angles creators pick from when they send a draft or a clip, each with its own hooks, beats, examples and optionally its own rate. A plain string is an angle of that name and nothing more
+                                 * @default []
+                                 */
+                                angles: ({
+                                    /** @description What a draft or clip names as its `angle`; fixed once clips carry it */
+                                    id: string;
+                                    name: string;
+                                    /**
+                                     * @description Approved opening lines creators can use
+                                     * @default []
+                                     */
+                                    hooks: string[];
+                                    /**
+                                     * @description What the clip must show or say, in order
+                                     * @default []
+                                     */
+                                    beats: string[];
+                                    /**
+                                     * @description Clips that show this angle done well
+                                     * @default []
+                                     */
+                                    exampleUrls: string[];
+                                    /** @description This angle's rate as a percent of what the clip would otherwise earn per 1,000 views: 120 pays a fifth more. Fixed once the campaign is published */
+                                    cpmPercent?: number;
+                                } | string)[];
+                                /** @description How long a clip should be, like 15 to 45 seconds */
+                                lengthGuidance?: string;
+                                /** @description Shortest clip accepted, in seconds; drafts are checked against it */
+                                minSeconds?: number;
+                                /** @description Longest clip accepted, in seconds; drafts are checked against it */
+                                maxSeconds?: number;
+                                /**
+                                 * @description The frame a clip must have; drafts are checked against it
+                                 * @enum {string}
+                                 */
+                                aspectRatio?: "9:16" | "16:9" | "1:1" | "4:5";
+                                /** @description Captions, format, watermark and similar rules */
+                                editingRequirements?: string;
+                                /**
+                                 * @description A note per platform, keyed by platform name
+                                 * @default {}
+                                 */
+                                platformNotes: {
+                                    [key: string]: string;
+                                };
+                                /** @description The ad disclosure creators must use, like #ad */
+                                disclosure?: string;
+                                /** @description How and when to post */
+                                publicationInstructions?: string;
+                                /**
+                                 * @description Links to content that shows the style wanted
+                                 * @default []
+                                 */
+                                exampleUrls: string[];
+                            } & {
                                 [key: string]: unknown;
                             };
+                            /** @description The listing: cover, gallery, highlights, FAQ, application questions and perks (campaigns.listing.update) */
                             presentation: {
+                                /**
+                                 * @default {
+                                 *       "order": [],
+                                 *       "hidden": []
+                                 *     }
+                                 */
+                                sections: {
+                                    /**
+                                     * @description Sections in the order the listing shows them; ones left out follow in the usual order
+                                     * @default []
+                                     */
+                                    order: ("stats" | "about" | "gallery" | "clips" | "offer" | "pay" | "calculator" | "perks" | "brief" | "eligibility" | "questions" | "faq" | "dates")[];
+                                    /**
+                                     * @description Sections the listing leaves out. `pay`, `brief` and `eligibility` are always shown. `clips`: example clips, the campaign's most viewed verified clips of creators who agreed to be shown
+                                     * @default []
+                                     */
+                                    hidden: ("stats" | "about" | "gallery" | "clips" | "offer" | "pay" | "calculator" | "perks" | "brief" | "eligibility" | "questions" | "faq" | "dates")[];
+                                };
+                                /**
+                                 * @description The language the listing's own text is written in
+                                 * @default en
+                                 */
+                                language: string;
+                                /** @description The listing's title on cards and the campaign page, in place of the campaign name */
+                                headline?: string;
+                                /** @description The listing's description on cards and the campaign page, in place of the campaign description */
+                                summary?: string;
+                                /**
+                                 * @description The listing's text in other languages, keyed by locale (`es`, `pt-BR`): `headline`, `summary`, `highlights`, `faq`, written by the business. The public listing picks one from the visitor's browser languages, the creator workspace from the creator's languages; nothing is translated by machine
+                                 * @default {}
+                                 */
+                                translations: {
+                                    [key: string]: {
+                                        /** @description The listing's title, in place of the campaign name */
+                                        headline?: string;
+                                        /** @description In place of the campaign description */
+                                        summary?: string;
+                                        highlights?: string[];
+                                        faq?: {
+                                            question: string;
+                                            answer: string;
+                                        }[];
+                                    };
+                                };
+                                /** Format: uri */
+                                coverUrl?: string;
+                                /**
+                                 * @description Pictures and videos of the listing. Each is an image address, or {url, type, caption}: an address you host or the `url` assets.upload_url returned; a video is an uploaded file or a YouTube or TikTok link
+                                 * @default []
+                                 */
+                                gallery: (string | {
+                                    /** Format: uri */
+                                    url: string;
+                                    /**
+                                     * @default image
+                                     * @enum {string}
+                                     */
+                                    type: "image" | "video";
+                                    caption?: string;
+                                })[];
+                                /**
+                                 * @description Counts the listing shows, computed from records: creators (accepted creators), clips (verified publications), paid (paid out to creators). Each appears once it is above zero
+                                 * @default []
+                                 */
+                                liveStats: ("creators" | "clips" | "paid")[];
+                                /** @default [] */
+                                highlights: string[];
+                                /** @default [] */
+                                faq: {
+                                    question: string;
+                                    answer: string;
+                                }[];
+                                /** @default [] */
+                                questions: {
+                                    id: string;
+                                    label: string;
+                                    /** @enum {string} */
+                                    type: "short_text" | "long_text" | "single_choice" | "link" | "file";
+                                    /** @default [] */
+                                    options: string[];
+                                    /** @default false */
+                                    required: boolean;
+                                }[];
+                                welcomeMessage?: string;
+                                /** @default [] */
+                                perks: string[];
+                            } & {
                                 [key: string]: unknown;
                             };
                             currency: string;
@@ -12894,6 +15685,10 @@ export interface operations {
                      * @default en
                      */
                     language?: string;
+                    /** @description The listing's title on cards and the campaign page, in place of the campaign name */
+                    headline?: string;
+                    /** @description The listing's description on cards and the campaign page, in place of the campaign description */
+                    summary?: string;
                     /**
                      * @description The listing's text in other languages, keyed by locale (`es`, `pt-BR`): `headline`, `summary`, `highlights`, `faq`, written by the business. The public listing picks one from the visitor's browser languages, the creator workspace from the creator's languages; nothing is translated by machine
                      * @default {}
@@ -13691,7 +16486,7 @@ export interface operations {
                     campaignType: "clipping" | "ambassador";
                     /** @description The shape participations.terms.set takes for that campaign type */
                     terms: {
-                        [key: string]: unknown;
+                        [key: string]: components["schemas"]["JsonValue"];
                     };
                 };
             };
@@ -21699,7 +24494,7 @@ export interface operations {
                     /** @description Not below the platform minimum (creator.balance.get) */
                     minThresholdCents?: number;
                     /**
-                     * @description on_request: only creator.payouts.request pays. weekly: Mondays. monthly: the 1st
+                     * @description on_request (the default): earnings from every campaign wait in one balance until creator.payouts.request withdraws them. weekly: withdrawn automatically on Mondays. monthly: on the 1st. Nothing below the minimum goes out either way
                      * @enum {string}
                      */
                     schedule?: "on_request" | "weekly" | "monthly";
@@ -23113,3 +25908,5 @@ export interface operations {
         };
     };
 }
+
+export type JsonValue = string | number | boolean | null | JsonValue[] | { [key: string]: JsonValue };

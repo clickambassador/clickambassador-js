@@ -3,6 +3,26 @@
 All three packages are released together under one version. Format: [Keep a Changelog](https://keepachangelog.com);
 versions follow [semver](https://semver.org).
 
+## 0.1.8 - 2026-12-14
+
+Generated from the current API document (282 operations).
+
+### Added
+
+- `listed` on a campaign (`campaigns.create`, `campaigns.update`): an unlisted campaign keeps running and its direct
+  link opens, but it leaves the marketplace, search and the company page.
+- A referral program linked to a listed clipping campaign is shown inside that campaign's listing, not as its own card;
+  `partOf` on `campaigns.get` names the clipping campaign.
+- `campaigns.listing.update` takes `headline` and `summary`.
+- `campaigns.update` on a running campaign: `name`, `description`, `listed`, and a tighter `accessMode`
+  (public to application or invite_only, application to invite_only), without a pause.
+
+### Changed
+
+- Every schema in the API document now has a type: campaign `config`, `eligibility`, `brief` and `presentation`, terms
+  versions, rate card terms and the company page are typed where they were `unknown`.
+- A creator's payout schedule defaults to `on_request`: earnings wait in the balance until withdrawn.
+
 ## 0.1.7 - 2026-12-14
 
 Generated from the current API document (282 operations).

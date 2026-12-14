@@ -127,7 +127,16 @@ await mkdir(outDir, { recursive: true });
 const write = (name, text) => writeFile(new URL(name, outDir), HEADER + text);
 
 // 1. The schema types, by openapi-typescript.
-await write("types.ts", astToString(await openapiTS(spec)));
+// A schema that refers to itself through `components["schemas"][...]` is a circular type annotation (TS2502):
+// JsonValue gets a named alias of its own, which may recurse.
+const JSON_VALUE =
+  /JsonValue: string \| number \| boolean \| null \| components\["schemas"\]\["JsonValue"\]\[\] \| \{\s*\[key: string\]: components\["schemas"\]\["JsonValue"\];\s*\};/;
+let types = astToString(await openapiTS(spec));
+if (types.includes('"JsonValue"')) {
+  if (!JSON_VALUE.test(types)) throw new Error("JsonValue is no longer the shape scripts/generate.mjs rewrites");
+  types = `${types.replace(JSON_VALUE, "JsonValue: JsonValue;")}\nexport type JsonValue = string | number | boolean | null | JsonValue[] | { [key: string]: JsonValue };\n`;
+}
+await write("types.ts", types);
 
 // 2. The table the client needs at run time: small, so it costs a browser bundle little.
 const letters = (o) =>
