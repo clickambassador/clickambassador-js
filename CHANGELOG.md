@@ -3,6 +3,23 @@
 All three packages are released together under one version. Format: [Keep a Changelog](https://keepachangelog.com);
 versions follow [semver](https://semver.org).
 
+## 0.1.9 - 2026-12-14
+
+Generated from the current API document (279 operations).
+
+### Removed
+
+- `social_accounts.connect.start`, `social_accounts.message_code.send` and `social_accounts.message_code.confirm`
+  (`socialAccounts.connect.start`, `socialAccounts.messageCode.send` and `.confirm`; `ca creator social-accounts
+  connect start` and `message-code`; the MCP tools of the same names): a social account is verified by the code in its
+  bio only (`social_accounts.verification.start`, then `social_accounts.verification.check`).
+- `oauthConnected` and `messageCodeSentAt` on a social account.
+
+### Changed
+
+- A creator's audience `verified` is `"youtube"` or `"manual"` (figures checked by Click Ambassador against the
+  creator's own analytics), no longer only `"youtube"`.
+
 ## 0.1.8 - 2026-12-14
 
 Generated from the current API document (282 operations).

@@ -517,7 +517,7 @@ export interface paths {
         };
         /**
          * List a campaign's participants and applications
-         * @description Everyone who joined, applied to or was invited into one campaign, with the creator's public identity. Filter by status (`applied` and `pending_approval` are the ones waiting for a decision; `waitlisted` ones are accepted and waiting for a seat under eligibility.maxActiveCreators) and by `shortlisted`. Each row carries a `score`, 0 to 100, computed when read from records only (verified audience 20, verified views 25, approval rate 25, completed campaigns 15, a category the campaign asks for 15), with its parts; `sort=score` puts the strongest first. Reads only.
+         * @description Everyone who joined, applied to or was invited into one campaign, with the creator's public identity. Filter by status (`applied` and `pending_approval` are the ones waiting for a decision; `waitlisted` ones are accepted and waiting for a seat under eligibility.maxActiveCreators) and by `shortlisted`. Each row carries a `score`, 0 to 100, computed when read from records only (verified audience 20, which no creator can newly earn: platform analytics are no longer read; verified views 25, approval rate 25, completed campaigns 15, a category the campaign asks for 15), with its parts; `sort=score` puts the strongest first. Reads only.
          */
         get: operations["participations.list"];
         put?: never;
@@ -3085,13 +3085,13 @@ export interface paths {
         };
         /**
          * The creator's social accounts and their verification state
-         * @description Each account with whether ownership is proven and how, whether the follower count is the platform's own, and the pending bio code if verification was started. Also the status read after social_accounts.connect.start: `oauthConnected` turns true once the creator finished signing in. Reads only.
+         * @description Each account with whether ownership is proven and how, whether the follower count is the platform's own, and the pending bio code if verification was started. Reads only.
          */
         get: operations["social_accounts.list"];
         put?: never;
         /**
          * Add a social account
-         * @description Adds an account from a handle or profile link. Ownership starts unproven and a follower count given here is self-reported; prove ownership with social_accounts.verification.start (bio code) or social_accounts.connect.start (platform sign-in). An account another creator has verified answers 409.
+         * @description Adds an account from a handle or profile link. Ownership starts unproven and a follower count given here is self-reported; prove ownership with social_accounts.verification.start (a code in the bio). An account another creator has verified answers 409.
          */
         post: operations["social_accounts.add"];
         delete?: never;
@@ -3112,7 +3112,7 @@ export interface paths {
         post?: never;
         /**
          * Remove a social account
-         * @description Deletes one of the creator's social accounts with its verification and stored platform sign-in. Publications already submitted from it stay. Adding it again starts unverified.
+         * @description Deletes one of the creator's social accounts with its verification. Publications already submitted from it stay. Adding it again starts unverified.
          */
         delete: operations["social_accounts.remove"];
         options?: never;
@@ -3154,66 +3154,6 @@ export interface paths {
          * @description Reads the account's public profile on the platform and looks for the issued code. `verified: true` proves ownership and replaces a self-reported follower count with the platform's own; `false` means the code is not in the bio yet (save the bio, wait a minute, retry). Answers 501 when the platform cannot be read: the code stays for an administrator to review.
          */
         post: operations["social_accounts.verification.check"];
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
-    "/api/v1/creator/social-accounts/{id}/message-code": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        get?: never;
-        put?: never;
-        /**
-         * Send a code to the account as a direct message
-         * @description Sends a code to the account as a direct message from Click Ambassador's own account on that platform (Instagram today); the creator reads it there and gives it to social_accounts.message_code.confirm. It arrives within a few minutes and may land in message requests. The code is never returned here. A new one can be sent every two minutes (429 before that), and it lasts 30 minutes. Platforms where no message can be sent answer 422 `unsupported`: use the bio code or sign-in.
-         */
-        post: operations["social_accounts.message_code.send"];
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
-    "/api/v1/creator/social-accounts/{id}/message-code/confirm": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        get?: never;
-        put?: never;
-        /**
-         * Confirm the code received by direct message
-         * @description `verified: true` proves the account is the creator's (`ownershipProof: dm_code`); the follower count stays self-reported. `false` means the code is wrong; five wrong tries void it and a new one must be sent.
-         */
-        post: operations["social_accounts.message_code.confirm"];
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
-    "/api/v1/creator/social-accounts/connect": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        get?: never;
-        put?: never;
-        /**
-         * Start connecting an account by signing in with the platform
-         * @description Returns the URL where the creator signs in with TikTok, Instagram, YouTube, Facebook or X. A person must open it in a browser where they are signed in to Click Ambassador as this creator; an agent cannot finish this step. It expires after a few minutes. Afterwards social_accounts.list shows the account with `oauthConnected: true`. Changes nothing until the person completes it; answers 501 for a platform that is not configured.
-         */
-        post: operations["social_accounts.connect.start"];
         delete?: never;
         options?: never;
         head?: never;
@@ -5092,7 +5032,7 @@ export interface components {
                         /** @description Followers of the creator's largest account (of the clip's account, for a clip) */
                         minFollowers?: number;
                         maxFollowers?: number;
-                        /** @description Whether the creator's audience figures were read from a platform's own analytics */
+                        /** @description Whether the creator's audience figures were read from a platform's own analytics. Platform analytics are no longer read, so no creator can newly get this: only figures read from a YouTube channel earlier carry it */
                         verifiedAudience?: boolean;
                         /** @description Creators whose profile country is one of these; a creator without a country never matches */
                         countries?: string[];
@@ -5220,7 +5160,7 @@ export interface components {
                     [key: string]: number;
                 };
                 /**
-                 * @description Which country cpmCentsByCountry reads. `profile` (the default): the country on the creator's profile. `audience`: the country most of the creator's viewers are in, where a connected account's own analytics say so (audience `verified`); a creator without verified audience figures is paid the platform or base rate, never a country rate on their own word
+                 * @description Which country cpmCentsByCountry reads. `profile` (the default): the country on the creator's profile. `audience`: the country most of the creator's viewers are in, where the platform's own analytics said so (audience `verified`; no longer read, so no creator can newly get it); a creator without verified audience figures is paid the platform or base rate, never a country rate on their own word
                  * @enum {string}
                  */
                 countryRateBasis?: "profile" | "audience";
@@ -5356,7 +5296,7 @@ export interface components {
                         /** @description Followers of the creator's largest account (of the clip's account, for a clip) */
                         minFollowers?: number;
                         maxFollowers?: number;
-                        /** @description Whether the creator's audience figures were read from a platform's own analytics */
+                        /** @description Whether the creator's audience figures were read from a platform's own analytics. Platform analytics are no longer read, so no creator can newly get this: only figures read from a YouTube channel earlier carry it */
                         verifiedAudience?: boolean;
                         /** @description Creators whose profile country is one of these; a creator without a country never matches */
                         countries?: string[];
@@ -5846,7 +5786,7 @@ export interface components {
                         /** @description Followers of the creator's largest account (of the clip's account, for a clip) */
                         minFollowers?: number;
                         maxFollowers?: number;
-                        /** @description Whether the creator's audience figures were read from a platform's own analytics */
+                        /** @description Whether the creator's audience figures were read from a platform's own analytics. Platform analytics are no longer read, so no creator can newly get this: only figures read from a YouTube channel earlier carry it */
                         verifiedAudience?: boolean;
                         /** @description Creators whose profile country is one of these; a creator without a country never matches */
                         countries?: string[];
@@ -5974,7 +5914,7 @@ export interface components {
                     [key: string]: number;
                 };
                 /**
-                 * @description Which country cpmCentsByCountry reads. `profile` (the default): the country on the creator's profile. `audience`: the country most of the creator's viewers are in, where a connected account's own analytics say so (audience `verified`); a creator without verified audience figures is paid the platform or base rate, never a country rate on their own word
+                 * @description Which country cpmCentsByCountry reads. `profile` (the default): the country on the creator's profile. `audience`: the country most of the creator's viewers are in, where the platform's own analytics said so (audience `verified`; no longer read, so no creator can newly get it); a creator without verified audience figures is paid the platform or base rate, never a country rate on their own word
                  * @enum {string}
                  */
                 countryRateBasis?: "profile" | "audience";
@@ -6110,7 +6050,7 @@ export interface components {
                         /** @description Followers of the creator's largest account (of the clip's account, for a clip) */
                         minFollowers?: number;
                         maxFollowers?: number;
-                        /** @description Whether the creator's audience figures were read from a platform's own analytics */
+                        /** @description Whether the creator's audience figures were read from a platform's own analytics. Platform analytics are no longer read, so no creator can newly get this: only figures read from a YouTube channel earlier carry it */
                         verifiedAudience?: boolean;
                         /** @description Creators whose profile country is one of these; a creator without a country never matches */
                         countries?: string[];
@@ -7255,10 +7195,10 @@ export interface components {
                     [key: string]: number;
                 };
                 /**
-                 * @description Present when the figures were read from that platform's own analytics of the creator's connected account; absent: stated by the creator
-                 * @constant
+                 * @description Present when the figures were checked: `manual` by Click Ambassador against the creator's own platform analytics, `youtube` read from YouTube channel analytics earlier. Absent on self-reported figures.
+                 * @enum {string}
                  */
-                verified?: "youtube";
+                verified?: "youtube" | "manual";
                 /** @description With `verified`: the day (YYYY-MM-DD) the figures were read; they are read again every week */
                 asOf?: string;
                 /**
@@ -8232,10 +8172,10 @@ export interface components {
                     [key: string]: number;
                 };
                 /**
-                 * @description Present when the figures were read from that platform's own analytics of the creator's connected account; absent: stated by the creator
-                 * @constant
+                 * @description Present when the figures were checked: `manual` by Click Ambassador against the creator's own platform analytics, `youtube` read from YouTube channel analytics earlier. Absent on self-reported figures.
+                 * @enum {string}
                  */
-                verified?: "youtube";
+                verified?: "youtube" | "manual";
                 /** @description With `verified`: the day (YYYY-MM-DD) the figures were read; they are read again every week */
                 asOf?: string;
                 /**
@@ -8283,14 +8223,10 @@ export interface components {
             ownershipProof: "none" | "oauth" | "bio_code" | "manual" | "dm_code";
             /** @description The code to paste into the account's public bio, once verification was started */
             verificationCode: string | null;
-            /** @description A proof by code lasts 90 days: after this the account is unverified until proven again. Null for sign-in and unverified accounts */
+            /** @description A proof by code lasts 90 days: after this the account is unverified until proven again. Null for unverified accounts */
             verifyAgainBy: string | null;
-            /** @description When a code was last sent to the account by direct message; null when none is waiting */
-            messageCodeSentAt: string | null;
             /** Format: date-time */
             createdAt: string;
-            /** @description The creator signed in with the platform, so its own numbers can be read */
-            oauthConnected: boolean;
         };
         CreatorReferrals: {
             url: string;
@@ -8765,7 +8701,7 @@ export interface components {
                         /** @description Followers of the creator's largest account (of the clip's account, for a clip) */
                         minFollowers?: number;
                         maxFollowers?: number;
-                        /** @description Whether the creator's audience figures were read from a platform's own analytics */
+                        /** @description Whether the creator's audience figures were read from a platform's own analytics. Platform analytics are no longer read, so no creator can newly get this: only figures read from a YouTube channel earlier carry it */
                         verifiedAudience?: boolean;
                         /** @description Creators whose profile country is one of these; a creator without a country never matches */
                         countries?: string[];
@@ -8893,7 +8829,7 @@ export interface components {
                     [key: string]: number;
                 };
                 /**
-                 * @description Which country cpmCentsByCountry reads. `profile` (the default): the country on the creator's profile. `audience`: the country most of the creator's viewers are in, where a connected account's own analytics say so (audience `verified`); a creator without verified audience figures is paid the platform or base rate, never a country rate on their own word
+                 * @description Which country cpmCentsByCountry reads. `profile` (the default): the country on the creator's profile. `audience`: the country most of the creator's viewers are in, where the platform's own analytics said so (audience `verified`; no longer read, so no creator can newly get it); a creator without verified audience figures is paid the platform or base rate, never a country rate on their own word
                  * @enum {string}
                  */
                 countryRateBasis?: "profile" | "audience";
@@ -10122,7 +10058,7 @@ export interface components {
                         /** @description Followers of the creator's largest account (of the clip's account, for a clip) */
                         minFollowers?: number;
                         maxFollowers?: number;
-                        /** @description Whether the creator's audience figures were read from a platform's own analytics */
+                        /** @description Whether the creator's audience figures were read from a platform's own analytics. Platform analytics are no longer read, so no creator can newly get this: only figures read from a YouTube channel earlier carry it */
                         verifiedAudience?: boolean;
                         /** @description Creators whose profile country is one of these; a creator without a country never matches */
                         countries?: string[];
@@ -10250,7 +10186,7 @@ export interface components {
                     [key: string]: number;
                 };
                 /**
-                 * @description Which country cpmCentsByCountry reads. `profile` (the default): the country on the creator's profile. `audience`: the country most of the creator's viewers are in, where a connected account's own analytics say so (audience `verified`); a creator without verified audience figures is paid the platform or base rate, never a country rate on their own word
+                 * @description Which country cpmCentsByCountry reads. `profile` (the default): the country on the creator's profile. `audience`: the country most of the creator's viewers are in, where the platform's own analytics said so (audience `verified`; no longer read, so no creator can newly get it); a creator without verified audience figures is paid the platform or base rate, never a country rate on their own word
                  * @enum {string}
                  */
                 countryRateBasis?: "profile" | "audience";
@@ -10790,10 +10726,10 @@ export interface components {
                     [key: string]: number;
                 };
                 /**
-                 * @description Present when the figures were read from that platform's own analytics of the creator's connected account; absent: stated by the creator
-                 * @constant
+                 * @description Present when the figures were checked: `manual` by Click Ambassador against the creator's own platform analytics, `youtube` read from YouTube channel analytics earlier. Absent on self-reported figures.
+                 * @enum {string}
                  */
-                verified?: "youtube";
+                verified?: "youtube" | "manual";
                 /** @description With `verified`: the day (YYYY-MM-DD) the figures were read; they are read again every week */
                 asOf?: string;
                 /**
@@ -11325,7 +11261,7 @@ export interface operations {
                                 /** @description Followers of the creator's largest account (of the clip's account, for a clip) */
                                 minFollowers?: number;
                                 maxFollowers?: number;
-                                /** @description Whether the creator's audience figures were read from a platform's own analytics */
+                                /** @description Whether the creator's audience figures were read from a platform's own analytics. Platform analytics are no longer read, so no creator can newly get this: only figures read from a YouTube channel earlier carry it */
                                 verifiedAudience?: boolean;
                                 /** @description Creators whose profile country is one of these; a creator without a country never matches */
                                 countries?: string[];
@@ -11453,7 +11389,7 @@ export interface operations {
                             [key: string]: number;
                         };
                         /**
-                         * @description Which country cpmCentsByCountry reads. `profile` (the default): the country on the creator's profile. `audience`: the country most of the creator's viewers are in, where a connected account's own analytics say so (audience `verified`); a creator without verified audience figures is paid the platform or base rate, never a country rate on their own word
+                         * @description Which country cpmCentsByCountry reads. `profile` (the default): the country on the creator's profile. `audience`: the country most of the creator's viewers are in, where the platform's own analytics said so (audience `verified`; no longer read, so no creator can newly get it); a creator without verified audience figures is paid the platform or base rate, never a country rate on their own word
                          * @enum {string}
                          */
                         countryRateBasis?: "profile" | "audience";
@@ -11589,7 +11525,7 @@ export interface operations {
                                 /** @description Followers of the creator's largest account (of the clip's account, for a clip) */
                                 minFollowers?: number;
                                 maxFollowers?: number;
-                                /** @description Whether the creator's audience figures were read from a platform's own analytics */
+                                /** @description Whether the creator's audience figures were read from a platform's own analytics. Platform analytics are no longer read, so no creator can newly get this: only figures read from a YouTube channel earlier carry it */
                                 verifiedAudience?: boolean;
                                 /** @description Creators whose profile country is one of these; a creator without a country never matches */
                                 countries?: string[];
@@ -12065,7 +12001,7 @@ export interface operations {
                                 /** @description Followers of the creator's largest account (of the clip's account, for a clip) */
                                 minFollowers?: number;
                                 maxFollowers?: number;
-                                /** @description Whether the creator's audience figures were read from a platform's own analytics */
+                                /** @description Whether the creator's audience figures were read from a platform's own analytics. Platform analytics are no longer read, so no creator can newly get this: only figures read from a YouTube channel earlier carry it */
                                 verifiedAudience?: boolean;
                                 /** @description Creators whose profile country is one of these; a creator without a country never matches */
                                 countries?: string[];
@@ -12193,7 +12129,7 @@ export interface operations {
                             [key: string]: number;
                         };
                         /**
-                         * @description Which country cpmCentsByCountry reads. `profile` (the default): the country on the creator's profile. `audience`: the country most of the creator's viewers are in, where a connected account's own analytics say so (audience `verified`); a creator without verified audience figures is paid the platform or base rate, never a country rate on their own word
+                         * @description Which country cpmCentsByCountry reads. `profile` (the default): the country on the creator's profile. `audience`: the country most of the creator's viewers are in, where the platform's own analytics said so (audience `verified`; no longer read, so no creator can newly get it); a creator without verified audience figures is paid the platform or base rate, never a country rate on their own word
                          * @enum {string}
                          */
                         countryRateBasis?: "profile" | "audience";
@@ -12329,7 +12265,7 @@ export interface operations {
                                 /** @description Followers of the creator's largest account (of the clip's account, for a clip) */
                                 minFollowers?: number;
                                 maxFollowers?: number;
-                                /** @description Whether the creator's audience figures were read from a platform's own analytics */
+                                /** @description Whether the creator's audience figures were read from a platform's own analytics. Platform analytics are no longer read, so no creator can newly get this: only figures read from a YouTube channel earlier carry it */
                                 verifiedAudience?: boolean;
                                 /** @description Creators whose profile country is one of these; a creator without a country never matches */
                                 countries?: string[];
@@ -12748,7 +12684,7 @@ export interface operations {
                                 /** @description Followers of the creator's largest account (of the clip's account, for a clip) */
                                 minFollowers?: number;
                                 maxFollowers?: number;
-                                /** @description Whether the creator's audience figures were read from a platform's own analytics */
+                                /** @description Whether the creator's audience figures were read from a platform's own analytics. Platform analytics are no longer read, so no creator can newly get this: only figures read from a YouTube channel earlier carry it */
                                 verifiedAudience?: boolean;
                                 /** @description Creators whose profile country is one of these; a creator without a country never matches */
                                 countries?: string[];
@@ -12876,7 +12812,7 @@ export interface operations {
                             [key: string]: number;
                         };
                         /**
-                         * @description Which country cpmCentsByCountry reads. `profile` (the default): the country on the creator's profile. `audience`: the country most of the creator's viewers are in, where a connected account's own analytics say so (audience `verified`); a creator without verified audience figures is paid the platform or base rate, never a country rate on their own word
+                         * @description Which country cpmCentsByCountry reads. `profile` (the default): the country on the creator's profile. `audience`: the country most of the creator's viewers are in, where the platform's own analytics said so (audience `verified`; no longer read, so no creator can newly get it); a creator without verified audience figures is paid the platform or base rate, never a country rate on their own word
                          * @enum {string}
                          */
                         countryRateBasis?: "profile" | "audience";
@@ -13012,7 +12948,7 @@ export interface operations {
                                 /** @description Followers of the creator's largest account (of the clip's account, for a clip) */
                                 minFollowers?: number;
                                 maxFollowers?: number;
-                                /** @description Whether the creator's audience figures were read from a platform's own analytics */
+                                /** @description Whether the creator's audience figures were read from a platform's own analytics. Platform analytics are no longer read, so no creator can newly get this: only figures read from a YouTube channel earlier carry it */
                                 verifiedAudience?: boolean;
                                 /** @description Creators whose profile country is one of these; a creator without a country never matches */
                                 countries?: string[];
@@ -13662,7 +13598,7 @@ export interface operations {
                             [key: string]: number;
                         };
                         /**
-                         * @description Which country cpmCentsByCountry reads. `profile` (the default): the country on the creator's profile. `audience`: the country most of the creator's viewers are in, where a connected account's own analytics say so (audience `verified`); a creator without verified audience figures is paid the platform or base rate, never a country rate on their own word
+                         * @description Which country cpmCentsByCountry reads. `profile` (the default): the country on the creator's profile. `audience`: the country most of the creator's viewers are in, where the platform's own analytics said so (audience `verified`; no longer read, so no creator can newly get it); a creator without verified audience figures is paid the platform or base rate, never a country rate on their own word
                          * @enum {string}
                          */
                         countryRateBasis?: "profile" | "audience";
@@ -13724,7 +13660,7 @@ export interface operations {
                                 /** @description Followers of the creator's largest account (of the clip's account, for a clip) */
                                 minFollowers?: number;
                                 maxFollowers?: number;
-                                /** @description Whether the creator's audience figures were read from a platform's own analytics */
+                                /** @description Whether the creator's audience figures were read from a platform's own analytics. Platform analytics are no longer read, so no creator can newly get this: only figures read from a YouTube channel earlier carry it */
                                 verifiedAudience?: boolean;
                                 /** @description Creators whose profile country is one of these; a creator without a country never matches */
                                 countries?: string[];
@@ -14018,7 +13954,7 @@ export interface operations {
                                         /** @description Followers of the creator's largest account (of the clip's account, for a clip) */
                                         minFollowers?: number;
                                         maxFollowers?: number;
-                                        /** @description Whether the creator's audience figures were read from a platform's own analytics */
+                                        /** @description Whether the creator's audience figures were read from a platform's own analytics. Platform analytics are no longer read, so no creator can newly get this: only figures read from a YouTube channel earlier carry it */
                                         verifiedAudience?: boolean;
                                         /** @description Creators whose profile country is one of these; a creator without a country never matches */
                                         countries?: string[];
@@ -14146,7 +14082,7 @@ export interface operations {
                                     [key: string]: number;
                                 };
                                 /**
-                                 * @description Which country cpmCentsByCountry reads. `profile` (the default): the country on the creator's profile. `audience`: the country most of the creator's viewers are in, where a connected account's own analytics say so (audience `verified`); a creator without verified audience figures is paid the platform or base rate, never a country rate on their own word
+                                 * @description Which country cpmCentsByCountry reads. `profile` (the default): the country on the creator's profile. `audience`: the country most of the creator's viewers are in, where the platform's own analytics said so (audience `verified`; no longer read, so no creator can newly get it); a creator without verified audience figures is paid the platform or base rate, never a country rate on their own word
                                  * @enum {string}
                                  */
                                 countryRateBasis?: "profile" | "audience";
@@ -14282,7 +14218,7 @@ export interface operations {
                                         /** @description Followers of the creator's largest account (of the clip's account, for a clip) */
                                         minFollowers?: number;
                                         maxFollowers?: number;
-                                        /** @description Whether the creator's audience figures were read from a platform's own analytics */
+                                        /** @description Whether the creator's audience figures were read from a platform's own analytics. Platform analytics are no longer read, so no creator can newly get this: only figures read from a YouTube channel earlier carry it */
                                         verifiedAudience?: boolean;
                                         /** @description Creators whose profile country is one of these; a creator without a country never matches */
                                         countries?: string[];
@@ -14887,7 +14823,7 @@ export interface operations {
                                         /** @description Followers of the creator's largest account (of the clip's account, for a clip) */
                                         minFollowers?: number;
                                         maxFollowers?: number;
-                                        /** @description Whether the creator's audience figures were read from a platform's own analytics */
+                                        /** @description Whether the creator's audience figures were read from a platform's own analytics. Platform analytics are no longer read, so no creator can newly get this: only figures read from a YouTube channel earlier carry it */
                                         verifiedAudience?: boolean;
                                         /** @description Creators whose profile country is one of these; a creator without a country never matches */
                                         countries?: string[];
@@ -15015,7 +14951,7 @@ export interface operations {
                                     [key: string]: number;
                                 };
                                 /**
-                                 * @description Which country cpmCentsByCountry reads. `profile` (the default): the country on the creator's profile. `audience`: the country most of the creator's viewers are in, where a connected account's own analytics say so (audience `verified`); a creator without verified audience figures is paid the platform or base rate, never a country rate on their own word
+                                 * @description Which country cpmCentsByCountry reads. `profile` (the default): the country on the creator's profile. `audience`: the country most of the creator's viewers are in, where the platform's own analytics said so (audience `verified`; no longer read, so no creator can newly get it); a creator without verified audience figures is paid the platform or base rate, never a country rate on their own word
                                  * @enum {string}
                                  */
                                 countryRateBasis?: "profile" | "audience";
@@ -15151,7 +15087,7 @@ export interface operations {
                                         /** @description Followers of the creator's largest account (of the clip's account, for a clip) */
                                         minFollowers?: number;
                                         maxFollowers?: number;
-                                        /** @description Whether the creator's audience figures were read from a platform's own analytics */
+                                        /** @description Whether the creator's audience figures were read from a platform's own analytics. Platform analytics are no longer read, so no creator can newly get this: only figures read from a YouTube channel earlier carry it */
                                         verifiedAudience?: boolean;
                                         /** @description Creators whose profile country is one of these; a creator without a country never matches */
                                         countries?: string[];
@@ -22685,121 +22621,6 @@ export interface operations {
                     "application/json": {
                         data: {
                             verified: boolean;
-                        };
-                    };
-                };
-            };
-            429: components["responses"]["Error"];
-            default: components["responses"]["Error"];
-        };
-    };
-    "social_accounts.message_code.send": {
-        parameters: {
-            query?: never;
-            header?: {
-                /** @description Any unique string. Repeating the call with the same key and input within 24 hours returns the first result (with `Idempotency-Replayed: true`) instead of acting again; the same key with a different input is a 409. */
-                "Idempotency-Key"?: components["parameters"]["IdempotencyKey"];
-            };
-            path: {
-                id: string;
-            };
-            cookie?: never;
-        };
-        requestBody?: never;
-        responses: {
-            /** @description Success */
-            200: {
-                headers: {
-                    "RateLimit-Limit": components["headers"]["RateLimit-Limit"];
-                    "RateLimit-Remaining": components["headers"]["RateLimit-Remaining"];
-                    "RateLimit-Reset": components["headers"]["RateLimit-Reset"];
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": {
-                        data: {
-                            /** @constant */
-                            sent: true;
-                        };
-                    };
-                };
-            };
-            429: components["responses"]["Error"];
-            default: components["responses"]["Error"];
-        };
-    };
-    "social_accounts.message_code.confirm": {
-        parameters: {
-            query?: never;
-            header?: {
-                /** @description Any unique string. Repeating the call with the same key and input within 24 hours returns the first result (with `Idempotency-Replayed: true`) instead of acting again; the same key with a different input is a 409. */
-                "Idempotency-Key"?: components["parameters"]["IdempotencyKey"];
-            };
-            path: {
-                id: string;
-            };
-            cookie?: never;
-        };
-        requestBody: {
-            content: {
-                "application/json": {
-                    code: string;
-                };
-            };
-        };
-        responses: {
-            /** @description Success */
-            200: {
-                headers: {
-                    "RateLimit-Limit": components["headers"]["RateLimit-Limit"];
-                    "RateLimit-Remaining": components["headers"]["RateLimit-Remaining"];
-                    "RateLimit-Reset": components["headers"]["RateLimit-Reset"];
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": {
-                        data: {
-                            verified: boolean;
-                        };
-                    };
-                };
-            };
-            429: components["responses"]["Error"];
-            default: components["responses"]["Error"];
-        };
-    };
-    "social_accounts.connect.start": {
-        parameters: {
-            query?: never;
-            header?: {
-                /** @description Any unique string. Repeating the call with the same key and input within 24 hours returns the first result (with `Idempotency-Replayed: true`) instead of acting again; the same key with a different input is a 409. */
-                "Idempotency-Key"?: components["parameters"]["IdempotencyKey"];
-            };
-            path?: never;
-            cookie?: never;
-        };
-        requestBody: {
-            content: {
-                "application/json": {
-                    /** @enum {string} */
-                    platform: "tiktok" | "instagram" | "youtube" | "facebook" | "x";
-                };
-            };
-        };
-        responses: {
-            /** @description Success */
-            200: {
-                headers: {
-                    "RateLimit-Limit": components["headers"]["RateLimit-Limit"];
-                    "RateLimit-Remaining": components["headers"]["RateLimit-Remaining"];
-                    "RateLimit-Reset": components["headers"]["RateLimit-Reset"];
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": {
-                        data: {
-                            /** @description Open in a browser; a human must complete the sign-in */
-                            url: string;
                         };
                     };
                 };

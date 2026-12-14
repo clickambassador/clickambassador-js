@@ -1,6 +1,6 @@
 {
   "name": "@clickambassador/cli",
-  "version": "0.1.8",
+  "version": "0.1.9",
   "description": "Click Ambassador command line: every API operation for businesses and creators, device login, config as code, MCP",
   "license": "MIT",
   "author": "Click Ambassador (https://clickambassador.com)",
