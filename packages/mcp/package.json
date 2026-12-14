@@ -1,6 +1,6 @@
 {
   "name": "@clickambassador/mcp",
-  "version": "0.1.5",
+  "version": "0.1.6",
   "description": "Click Ambassador MCP server over stdio: one tool per API operation, for businesses and creators",
   "license": "MIT",
   "author": "Click Ambassador (https://clickambassador.com)",

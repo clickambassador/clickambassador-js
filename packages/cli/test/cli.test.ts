@@ -235,7 +235,7 @@ describe("options of every command", () => {
     expect(result.err).toBe("Dry run: nothing changed.");
     expect(mock.last().url.search).toBe("?dry_run=true");
     expect(mock.last().headers.get("idempotency-key")).toBe("k-1");
-    expect(await ca("campaigns", "pause", "c1", "--dry-run")).toMatchObject({ code: EXIT.usage });
+    expect(await ca("campaigns", "refund", "c1", "--dry-run")).toMatchObject({ code: EXIT.usage });
   });
 
   it("--all follows pagination; --jq and --fields select", async () => {

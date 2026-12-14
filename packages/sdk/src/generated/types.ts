@@ -151,9 +151,29 @@ export interface paths {
         head?: never;
         /**
          * Update a draft, paused or budget-exhausted campaign
-         * @description Changes the fields sent and leaves the rest. Only a draft, paused or budget-exhausted campaign can be edited; a running one must be paused first (campaigns.pause). A connected program's credentials cannot be written here.
+         * @description Changes the fields sent and leaves the rest. Only a draft, paused or budget-exhausted campaign can be edited; a running one must be paused first (campaigns.pause). After publishing, `config` is fixed here: rates, caps and the other money terms of a clipping campaign change with campaigns.terms.update, on a running campaign too. The one exception is `{"config": {"onBudgetExhausted": "pause" | "end"}}` sent alone: it changes on any published campaign, running too, and `end` on a campaign whose budget is already used up completes it at once. Two more travel alone the same way: `{"config": {"funding": {"autoTopUp": {belowCents, amountCents, maxPerMonthCents?}}}}` (or `autoTopUp: null` to switch it off) changes the automatic top-up of a rolling-funded campaign in any published status, running too, and nothing else of `funding`; `{"config": {"controls": [...]}}` replaces the rules of a published ambassador campaign while it is paused or budget-exhausted (a clipping campaign's controls change with campaigns.terms.update). A connected program's credentials cannot be written here.
          */
         patch: operations["campaigns.update"];
+        trace?: never;
+    };
+    "/api/v1/campaigns/{id}/diff": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Compare a campaign document with the live campaign, changing nothing
+         * @description Send the campaign as you want it (the fields of campaigns.update, and `listing` as campaigns.listing.update takes it); the answer lists every field that differs, with its value now (`from`), in the document (`to`) and the operation that would make the change (`via`): campaigns.update, campaigns.terms.update for the money terms of a published clipping campaign, campaigns.listing.update, campaigns.fund or campaigns.budget.lower for the budget of a published one. Only the fields sent are compared; an object sent (`config`, `eligibility`, `brief`, `listing`) stands for the whole object, so a field it leaves out reads as removed (`to: null`). Defaults, key order and date spelling make no difference. A connected referral program is not part of the document. Needs the permission to manage campaigns. Nothing is changed, with or without dry_run; a change the campaign's status would refuse is still listed, and its operation's own dry run says so.
+         */
+        post: operations["campaigns.diff"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
         trace?: never;
     };
     "/api/v1/campaigns/{id}/publish": {
@@ -240,6 +260,50 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/campaigns/{id}/terms": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Every version of a campaign's money terms
+         * @description The terms' history, oldest first: what changed, when it took or takes effect, and whether it is in force (`appliedAt`). Empty when the terms never changed since publishing; the campaign's `termsVersion` names the version in force.
+         */
+        get: operations["campaigns.terms.list"];
+        put?: never;
+        /**
+         * Change the rates and caps of a published clipping campaign
+         * @description Changes money terms while the campaign runs (no pause needed): cpmCents, cpmCentsByPlatform, cpmCentsByCountry, countryRateBasis, tiers, minQualifyingViews, publicationBonusCents, creatorReferralBonusCents, milestones, maxPayoutPerPublicationCents, maxPayoutPerCreatorCents, viewWindowDays, keepUpDays, controls, boosts, pools, cpmBoost, payout. Send only the fields to change; null removes one. With no creator joined it applies at once (`kind: edit`). A change in creators' favour on every field (a higher rate or bonus, a higher or removed cap, a lower view minimum) is a `raise`: it applies at once, to clips already submitted too. Anything else is a `cut`: it waits `noticeDays` (7 when absent, 3 at least), the listing shows the coming change, creators who joined are notified (webhook campaign.terms_changed) and may leave, and it then applies only to clips submitted from that moment; clips submitted before keep the terms they had (`termsVersion` on a publication). A change still waiting is replaced by a new one. Use dry_run to see which kind a change would be and when it would apply.
+         */
+        post: operations["campaigns.terms.update"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/campaigns/{id}/referral": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Merge a running clipping campaign and a referral program into one deal
+         * @description Links a published clipping campaign (`id`) to one of the organization's ambassador campaigns that is scheduled or active: sets the clipping campaign's `config.referralCampaignId` and enters every creator active in it into the referral program once. Creators already in the program keep their participation, referral link and earnings as they are; nothing is moved or closed, and both campaigns keep their budgets and ledgers. From then on the listing shows one headline, each clip has its own referral link, new joiners are entered in both, and `config.cpmBoost` can be set (campaigns.terms.update). Creators who come in this way are not held back by the program's `eligibility.maxActiveCreators` and do not use its seats. Repeating the call enters only who is missing; a campaign already linked to another program answers 409. A draft is linked with campaigns.update instead. dry_run=true answers how many creators would be entered.
+         */
+        post: operations["campaigns.referral.link"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/campaigns/{id}/resume": {
         parameters: {
             query?: never;
@@ -290,10 +354,30 @@ export interface paths {
         get?: never;
         put?: never;
         /**
-         * Cancel a campaign
-         * @description Calls a campaign off before or while it runs. Creators are told, nothing more is earned, earnings already recorded stay owed, and the unspent budget can be returned with campaigns.refund. Cannot be undone.
+         * Cancel a campaign, optionally refunding its unspent budget at once
+         * @description Calls a campaign off before or while it runs. Creators are told, nothing more is earned, and earnings already recorded stay owed. Cannot be undone. The unspent budget returns by itself once no earning is still waiting out its hold; with `refund: true` (needs the finance.manage permission) what is unspent now is sent back in the same call and the answer's `refund` says how much and by which route. Money reserved for earnings on hold is not part of it: what remains of it after the holds returns by itself. A card refund is sent at once; the bank usually shows it within 5 to 10 business days. dry_run=true answers what would be refunded.
          */
         post: operations["campaigns.cancel"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/campaigns/{id}/clone": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Copy a campaign into a new draft
+         * @description Creates a draft with the source campaign's type, description, brand, access mode, platforms, eligibility, config, brief, listing and its own assets, in any status of the source. The planned budget is the source's budget. Not copied: start and end dates, money paid in, participants, invitations, and a connected Referalli program (its credentials belong to one campaign: set it again with campaigns.program.connect). Nothing is visible to creators and no money moves until the draft is funded and published.
+         */
+        post: operations["campaigns.clone"];
         delete?: never;
         options?: never;
         head?: never;
@@ -433,7 +517,7 @@ export interface paths {
         };
         /**
          * List a campaign's participants and applications
-         * @description Everyone who joined, applied to or was invited into one campaign, with the creator's public identity. Filter by status (`applied` and `pending_approval` are the ones waiting for a decision). Reads only.
+         * @description Everyone who joined, applied to or was invited into one campaign, with the creator's public identity. Filter by status (`applied` and `pending_approval` are the ones waiting for a decision; `waitlisted` ones are accepted and waiting for a seat under eligibility.maxActiveCreators) and by `shortlisted`. Each row carries a `score`, 0 to 100, computed when read from records only (verified audience 20, verified views 25, approval rate 25, completed campaigns 15, a category the campaign asks for 15), with its parts; `sort=score` puts the strongest first. Reads only.
          */
         get: operations["participations.list"];
         put?: never;
@@ -455,7 +539,7 @@ export interface paths {
         put?: never;
         /**
          * Approve an application
-         * @description Accepts a creator who applied: they become an active participant, are told, and can start publishing or referring. From then on what they earn is charged to the campaign budget.
+         * @description Accepts a creator who applied: they become an active participant, are told, and can start publishing or referring. From then on what they earn is charged to the campaign budget. `terms` sets this creator's own pay in the same step (the shape participations.terms.set takes); `rateCardId` does the same from a saved rate card (rate_cards.list). Only that creator sees their terms. When the campaign has eligibility.maxActiveCreators and every seat is taken, the creator becomes `waitlisted` instead and gets the next seat that frees; approving a `waitlisted` creator seats them when one is free.
          */
         post: operations["participations.approve"];
         delete?: never;
@@ -475,7 +559,7 @@ export interface paths {
         put?: never;
         /**
          * Reject an application
-         * @description Declines a creator's application; they are told, with the note when one is given. The creator cannot work on the campaign.
+         * @description Declines a creator's application (or takes them off the waitlist); they are told, with the note when one is given. The creator cannot work on the campaign. For a note you send often, keep it as a saved reply (replies.create, replies.list) and send its text here. `inviteToCampaignId` invites the creator to another of your campaigns in the same step.
          */
         post: operations["participations.reject"];
         delete?: never;
@@ -544,6 +628,26 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/participations/{id}/shortlist": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        /**
+         * Shortlist an application, or take it off the shortlist
+         * @description Marks an application that is still waiting (`applied`, `pending_approval` or `waitlisted`) for your own queue; filter participations.list with `shortlisted=true`. The creator never sees it and still reads as applied. Free.
+         */
+        put: operations["participations.shortlist.set"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/participations/{id}/tags": {
         parameters: {
             query?: never;
@@ -604,6 +708,50 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/rate-cards": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * The organization's saved rate cards
+         * @description Named pay terms (up to 30), like "VIP: $1.50 CPM", kept next to the saved replies. Approve an applicant on one with participations.approve and `rateCardId`: its terms become that creator's own pay, shown to that creator only. Reads only.
+         */
+        get: operations["rate_cards.list"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/rate-cards/{rateCardId}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        /**
+         * Add or replace a saved rate card
+         * @description Stores named pay terms for the whole organization under the id you choose (replaces the card with that id). `terms` is checked as a creator's own pay for `campaignType`: clipping takes any of cpmCents, tiers, maxPayoutPerPublicationCents, maxPayoutPerCreatorCents, publicationBonusCents; ambassador takes `model`. Saving a card changes nobody's pay: creators already approved on it keep the terms they were given. At most 30. Returns every card.
+         */
+        put: operations["rate_cards.save"];
+        post?: never;
+        /**
+         * Delete a saved rate card
+         * @description Removes the card for the whole organization. Creators approved on it keep their terms. Returns the cards that remain.
+         */
+        delete: operations["rate_cards.delete"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/invitations": {
         parameters: {
             query?: never;
@@ -619,7 +767,7 @@ export interface paths {
         put?: never;
         /**
          * Invite creators, an email address, or create an open link
-         * @description Also in bulk: a list of email addresses, one of the organization's creator lists, or the creators of another of its campaigns (`target.kind` emails, list, campaign). With `followUpDays` an unanswered invitation is sent again by itself. Invites up to 500 creators by id (each is notified), one email address (an email is sent), or makes an open link anyone can accept. Creators already invited or participating are skipped and listed in skippedCreatorIds. Free; nothing is owed until an invited creator earns.
+         * @description Also in bulk: a list of email addresses, one of the organization's creator lists, or the creators of another of its campaigns (`target.kind` emails, list, campaign). With `followUpDays` an unanswered invitation is sent again by itself; `steps` makes that a sequence with a message per step, and `variantB` splits the recipients evenly between two subjects or messages (counts: invitations.stats). Every step goes out as an in-app notification and an email: no platform lets us send a direct message to a social account, so there is no DM step. A sequence stops when the creator joins, declines or writes to you. Invites up to 500 creators by id (each is notified), one email address (an email is sent), or makes an open link anyone can accept. Creators already invited or participating are skipped and listed in skippedCreatorIds. Free; nothing is owed until an invited creator earns.
          */
         post: operations["invitations.create"];
         delete?: never;
@@ -662,6 +810,26 @@ export interface paths {
          * @description Notifies the invited creator (or emails the invited address) once more and renews the invitation when it had expired. For pending or expired invitations; an accepted or revoked one answers 409. Free.
          */
         post: operations["invitations.resend"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/invitations/stats": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Counts per send, per variant and per step of a campaign's invitations
+         * @description For each send (one invitations.create call to creators or email addresses), newest first: how many invitations each step went out for, and how many were opened and accepted at that step, per variant. Step 0 is the invitation, step n its n-th follow-up. `opened` counts invitations whose page was opened, at the step current when it first was; we do not see whether an email was opened, and a creator can join from the app without opening the page. Reads only.
+         */
+        get: operations["invitations.stats"];
+        put?: never;
+        post?: never;
         delete?: never;
         options?: never;
         head?: never;
@@ -808,6 +976,66 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/publications/by-angle": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * A campaign's verified clips totalled by angle
+         * @description For comparing the brief's angles: per angle (`brief.angles[].id`) the number of verified clips, their views and what they earned, most viewed first, and within each angle the same per hook (`hooks`) for the clips whose creator said which hook they used. Clips that named no angle are the row whose `angle` is null. The clips themselves: publications.list with `angle`. Reads only.
+         */
+        get: operations["publications.by_angle"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/publications/ad-codes": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * The status board of ad codes
+         * @description Every verified clip in the organization's campaigns that run clips as paid ads (`config.rights.paidAds`), with where its ad code (a TikTok Spark Ads code, a Meta partnership ad code) stands, and the count per status. The creator is asked for the code when the clip is verified and reminded once, three days later, if none arrived. What needs doing comes first: missing, expired, expiring, received, used. `campaignId` narrows to one campaign. Reads only.
+         */
+        get: operations["publications.ad_codes.list"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/publications/{id}/ad-code/used": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        /**
+         * Mark a clip's ad code as used, or take the mark back
+         * @description Records that the organization has put the clip's ad code into an ad, so the board (publications.ad_codes.list) stops listing it as waiting; `used: false` takes the mark back. Refused (409) while the creator has given no code. A new code from the creator clears the mark. Needs a member who reviews content. Moves no money.
+         */
+        put: operations["publications.ad_code.mark_used"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/publications/{id}/review": {
         parameters: {
             query?: never;
@@ -842,6 +1070,26 @@ export interface paths {
         get: operations["publications.get"];
         put?: never;
         post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/publications/{id}/views/approve": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Approve a clip's views so they earn
+         * @description For a campaign whose `config.controls` hold a creator's views for review (`views: review`): lets the clip's views up to `views` earn (all it has now when absent) and settles it. `approvedViews` on the publication is what was approved; views beyond it wait for the next approval. On a clip whose views are not held this changes nothing.
+         */
+        post: operations["publications.views.approve"];
         delete?: never;
         options?: never;
         head?: never;
@@ -961,7 +1209,7 @@ export interface paths {
         };
         /**
          * A campaign's budget position
-         * @description The budget, what creators have earned and been paid, what is reserved (earned, not yet paid), what is left, and how much money was actually paid in. For a draft `budgetCents` is only the plan: it can be published once `fundedCents` reaches it. `needsBudget` is false when the campaign's own referral program pays creators. Reads only.
+         * @description The budget, what creators have earned and been paid, what is reserved (earned, not yet paid), what is left, and how much money was actually paid in. For a draft `budgetCents` is only the plan: it can be published once `fundedCents` reaches it. `needsBudget` is false when the campaign's own referral program pays creators. `dailySpendCents` is what the campaign's ledger charged per day over the last 7 days (fees included), and `forecastExhaustedAt` when the remaining budget runs out at that pace: a projection, not a promise. Both are null with less than a day of earnings history or nothing spent in the window; the date is null too when the campaign is not active. Reads only.
          */
         get: operations["campaigns.budget.get"];
         put?: never;
@@ -986,6 +1234,26 @@ export interface paths {
          * @description Starts a payment of `amountCents` (at least 100) in the campaign's currency. With card payments set up the answer carries `checkoutUrl`: a person must open it and pay, and the budget rises when the payment is confirmed (`funded` is false until then). Where no payment provider is set up outside production, the budget is credited at once. Each call starts a new payment, so send an Idempotency-Key. The amount counts against the token's daily spending cap when the payment is started. dry_run=true checks the amount, the permission and the campaign's status and starts nothing.
          */
         post: operations["campaigns.fund"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/campaigns/{id}/budget/lower": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Take unspent money out of a running campaign's budget
+         * @description Lowers the budget of a published campaign (scheduled, active, paused or out of budget) by `amountCents` without pausing it, and sends that money back to the payments it came from, newest first. Only what is neither earned nor set aside for creators can go: asking for more answers 409 with the amount that is free. An invoiced campaign paid nothing in, so its budget only drops (`refundedCents` 0). Lowering the budget to what is already earned uses it up: the campaign then waits for funds, or ends when `config.onBudgetExhausted` is `end`. To raise the budget use campaigns.fund, which also works while the campaign runs. Each call moves money, so send an Idempotency-Key. Money returns to the business, so nothing counts against the daily spending cap. dry_run=true checks and answers what would move.
+         */
+        post: operations["campaigns.budget.lower"];
         delete?: never;
         options?: never;
         head?: never;
@@ -1076,6 +1344,46 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/analytics/campaigns/{id}/funnel": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Funnel per creator, angle and platform, with CAC and ROAS
+         * @description The clip funnel of analytics.campaign.clips.get added up: `totals`, and one row per creator, per angle and per platform, each most viewed first, from views to clicks, sign-ups, paying customers and revenue, with `cacCents` (cost per paying customer) and `roas` (revenue per unit spent) where both sides are known and null otherwise. Customers reach a clip through Click Ambassador's own attribution (a program on another platform, reported with the click id) or, for a Referalli program, through the clip id its link carries as the sub-ID, read back from Referalli within the hour; `customersByClip` says whether they are known yet. For a clipping campaign with a linked referral program. Reads only.
+         */
+        get: operations["analytics.campaign.funnel.get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/analytics/campaigns/{id}/clips": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Funnel per clip
+         * @description For a clipping campaign with a linked referral program (`config.referralCampaignId`): every clip, most viewed first, from views to clicks on its own referral link to sign-ups, paying customers and revenue, with its creator and angle, so cost per paying customer can be compared per clip, angle and creator. Numbers that are not known are null; see `customersByClip`. Reads only.
+         */
+        get: operations["analytics.campaign.clips.get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/analytics/campaigns/{id}": {
         parameters: {
             query?: never;
@@ -1111,6 +1419,170 @@ export interface paths {
         put?: never;
         post?: never;
         delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/reports/campaigns": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * The campaign report: spend, views, clips, creators and referral totals per campaign
+         * @description One row per published campaign over a date range (default: the last seven full days, UTC): what was charged to its budget, views gained on verified clips, how many clips and creators, referral clicks, conversions, attributed revenue and commission. This is the table the weekly report mails (reports.schedule.set). Send `Accept: text/csv` for it as a CSV file. Reads only.
+         */
+        get: operations["reports.campaigns.get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/reports/settings": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * What the organization has scheduled: weekly report, daily digest, data push
+         * @description The weekly report's day and recipients, the daily Slack or Discord digest (which service, the hour, when it last went out and why it last failed) and the bucket the weekly data push goes to. Secrets (the webhook address, the bucket's secret key) are never returned. Needs a member who manages the organization. Reads only.
+         */
+        get: operations["reports.settings.get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/reports/schedule": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        /**
+         * Schedule the weekly report by email, or switch it off
+         * @description Every week on `weekday` (UTC) the recipients are mailed the organization's campaign report for the seven days before, with a link to the same table as a CSV file (reports.campaigns.get returns it on demand). Recipients are members of the organization; left out, the report goes to the token's holder. The first report goes out the next time the weekday comes round; each week is sent once. `enabled: false` switches it off. Needs a member who manages the organization. Free.
+         */
+        put: operations["reports.schedule.set"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/reports/digest": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        /**
+         * Send a daily digest to Slack or Discord, or switch it off
+         * @description Once a day, from `hourUtc` on, the last 24 hours are posted to the incoming webhook: new applications, drafts waiting for review, spend and the clip that gained the most views. A day in which nothing happened posts nothing; a post that fails is not repeated that day and is shown as `lastError` in reports.settings.get. `url` must be a Slack incoming webhook (https://hooks.slack.com/services/...) or a Discord webhook (https://discord.com/api/webhooks/...): no other address is accepted. It is stored encrypted and never returned. `url: null` switches the digest off. Try the address with reports.digest.test. Needs a member who manages the organization. Free.
+         */
+        put: operations["reports.digest.set"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/reports/digest/test": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Post a test line to the digest's webhook
+         * @description Posts one line to the saved Slack or Discord webhook now, or to `url` to try an address before saving it (same rule: Slack's or Discord's webhook host only), and answers whether it was accepted (`ok`) or what came back (`error`). It counts as no digest and saves nothing. Answers `conflict` when no webhook is saved and none is sent. It really posts, so there is no dry run.
+         */
+        post: operations["reports.digest.test"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/exports/{dataset}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Export one dataset of the organization as CSV
+         * @description Every row the organization has of one kind: `publications` (each clip with views and what it earned), `participations`, `conversions`, or `earnings` (the ledger: gross, fee and net per earning; needs the scope finance:read and the finance.manage permission). Ids are stable, money is integer cents, times are ISO 8601 UTC. Send `Accept: text/csv` for the file itself; otherwise the same text arrives as `csv`. For a download address instead, or a push to your own bucket, see exports.create. Reads only.
+         */
+        get: operations["exports.get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/exports": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Export datasets as download links, or push them to the organization's bucket now
+         * @description Needs a member who manages the organization. `destination: "link"` (default) writes each chosen dataset to Click Ambassador's file storage and answers one download address per file, good for 15 minutes (`unsupported` on a server without file storage: use exports.get). `destination: "bucket"` writes all four datasets to the bucket saved with exports.bucket.set, as `<prefix>/<Monday of this week>/<dataset>.csv`, replacing an earlier push of the week: the same push that runs by itself every week; it answers `conflict` without a saved bucket. `earnings` needs the scope finance:read and the finance.manage permission. Files are written for real, so there is no dry run. Direct delivery to BigQuery is not offered: load the CSV files from your bucket.
+         */
+        post: operations["exports.create"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/exports/bucket": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        /**
+         * Save the organization's own bucket for the weekly data push
+         * @description Every week (from Monday, UTC) the four datasets of exports.get are written to this S3-compatible bucket (Amazon S3, Cloudflare R2, MinIO and the like), as `<prefix>/<Monday>/<dataset>.csv`. The endpoint is a public https address; the key needs permission to put objects under the prefix and nothing else. The secret key is stored encrypted and never returned; leave it out to keep the saved one. Saving does not contact the bucket: exports.create with `destination: "bucket"` pushes now and proves the settings. A push that fails is told to the organization's managers and shown as `lastError`. Needs a member who manages the organization. Free.
+         */
+        put: operations["exports.bucket.set"];
+        post?: never;
+        /**
+         * Forget the organization's bucket and stop the weekly push
+         * @description Deletes the saved bucket settings and its secret key. Nothing more is pushed; files already in the bucket are not touched.
+         */
+        delete: operations["exports.bucket.remove"];
         options?: never;
         head?: never;
         patch?: never;
@@ -1155,7 +1627,7 @@ export interface paths {
         head?: never;
         /**
          * Edit the organization's private notes about a creator
-         * @description Sets notes, tags, where the creator was found and the pay they prefer. Only the fields sent change; the first call starts the organization's record of the creator as a prospect. The creator never sees any of it. Free.
+         * @description Sets notes, tags, where the creator was found, the pay they prefer, the member who owns the relationship and the values of your custom fields (creator_fields.set defines them). Only the fields sent change; the first call starts the organization's record of the creator as a prospect. The creator never sees any of it. Free.
          */
         patch: operations["creators.notes.update"];
         trace?: never;
@@ -1362,6 +1834,138 @@ export interface paths {
          * @description Switches whether the member is told about new matches. Turning it on starts from now: nothing published before is announced.
          */
         patch: operations["saved_searches.update"];
+        trace?: never;
+    };
+    "/api/v1/similar-creators": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Creators like @x
+         * @description Ranks the directory by likeness to one creator, named by `creatorId` or by `handle` (their username here or a social handle). `similarity` is 0 to 100, the points earned as a percent of the points possible, from what Click Ambassador holds: shared categories (30), shared platforms (15), the same follower band by their largest known count (20), the same level (10), and, only when both creators' audience figures were read from the platform's own analytics, the overlap of their audience countries (15), the same largest age group (5) and the share of women (5). A part that cannot be compared has max 0. It does not look at the content of their videos or at engagement: we hold neither. Creators with nothing in common are left out. Reads only.
+         */
+        get: operations["creators.similar"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/creator-fields": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * The organization's custom fields on creators
+         * @description The fields your organization added to its own records about creators (up to 20), each text, number or date. Their values are on creators.get under `customFields`, by field id. Reads only.
+         */
+        get: operations["creator_fields.list"];
+        /**
+         * Replace the organization's custom fields on creators
+         * @description Sets the whole list of field definitions. Send a field with its `id` to keep it (and its values) under a new label; leave `id` out to add one. A field left out is removed and its values are no longer shown. Labels must differ: they are the column names of the CSV export and import. Private to the organization; creators never see these. Free.
+         */
+        put: operations["creator_fields.set"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/creator-tasks": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * The organization's tasks about creators
+         * @description To-dos your team keeps on creators, soonest due first and undated last, each with the creator's name. Filter to one creator or to the ones still open. Reads only.
+         */
+        get: operations["creator_tasks.list"];
+        put?: never;
+        /**
+         * Add a task about a creator
+         * @description Records something a member has to do about a creator, with an optional due time. When it falls due and is not done, the assignee (the token holder when nobody is assigned) gets one notification and email. Starts the organization's record of the creator as a prospect when there is none. Private to the organization. Free.
+         */
+        post: operations["creator_tasks.create"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/creator-tasks/{id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        /**
+         * Delete a task
+         * @description Removes one of the organization's tasks about a creator for good, done or not; no reminder is sent for it afterwards. To keep it as history, mark it done with creator_tasks.update instead.
+         */
+        delete: operations["creator_tasks.delete"];
+        options?: never;
+        head?: never;
+        /**
+         * Edit a task, or mark it done
+         * @description Changes the title, due time or assignee, or sets `done`. Only the fields sent change. A new due time is reminded about again; a done task never is.
+         */
+        patch: operations["creator_tasks.update"];
+        trace?: never;
+    };
+    "/api/v1/creators-export": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Export the organization's creator records as CSV
+         * @description Every creator the organization tracks, one row each: username, displayName, platform and handle of their largest account, pipelineStatus, tags (separated by semicolons), notes, source, preferredCompensation, owner (the member's email) and one column per custom field. The `email` column is for importing and is always empty: a creator's address is not given out. Send `Accept: text/csv` for the file itself; otherwise the text comes in `data.csv`. Reads only.
+         */
+        get: operations["creators.export"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/creators-import": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Update the organization's creator records from CSV
+         * @description Takes CSV text with a header row: the columns of creators.export, any subset in any order. Each row is matched to a creator already on Click Ambassador by `platform` and `handle`, else by `username`, else by `email`; a row that matches nobody is listed in `unmatched` and nothing is created for it (no accounts, no invitations: use invitations.create with emails or handles for people who are not here yet). Empty cells change nothing; `tags` replace the creator's tags; `owner` is a member's email. Up to 2,000 rows and 900 KB per call. Private to the organization. Free.
+         */
+        post: operations["creators.import"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
         trace?: never;
     };
     "/api/v1/rules": {
@@ -1633,7 +2237,7 @@ export interface paths {
         };
         /**
          * The content library and campaign assets
-         * @description Files and copy the organization gives creators to work with (videos, images, logos, captions), newest first. Without a filter: everything. `campaignId`: one campaign's assets. `library=true`: only assets not tied to a campaign. Reads only.
+         * @description Files and copy the organization gives creators to work with (videos, images, logos, captions), newest first. Without a filter: everything. `campaignId`: one campaign's assets. `library=true`: only assets not tied to a campaign. An asset with `angleId` or `platform` belongs to the kit of that angle or platform of its campaign. Reads only.
          */
         get: operations["assets.list"];
         put?: never;
@@ -2101,7 +2705,7 @@ export interface paths {
         };
         /**
          * The token's organization
-         * @description The organization's profile and public company page (tagline, cover, accent colour, links, featured campaign), its platform fee in basis points when it has its own, whether it is verified or suspended, the token holder's role and its public rating. Reads only.
+         * @description The organization's profile and public company page (tagline, cover, accent colour, links, featured campaigns, and `page`: its sections, media, theme, sharing and brand guidelines), its `verification` (status, method and when), its platform fee in basis points when it has its own, whether it is verified or suspended, the token holder's role and its public rating. Reads only.
          */
         get: operations["organization.get"];
         put?: never;
@@ -2131,9 +2735,89 @@ export interface paths {
         head?: never;
         /**
          * Edit the public company page
-         * @description Changes what creators see on the organization's public page: tagline, description, industry, website, logo and cover (as addresses), accent colour (#rrggbb), up to 8 links and the featured campaign (one of this organization's). Only the fields sent change; send null to clear one. Public at once.
+         * @description Changes what creators see on the organization's public page, which is at /companies/<slug> and at the short /<slug>; `slug` changes that address. The header: tagline, description, industry, website, logo and cover (as addresses), accent colour (#rrggbb), up to 8 links. The page itself: `sections` (their order, and which are hidden), `about`, `values` (3 to 6 cards), `faq`, `gallery` (images and videos), `press`, `contact`, `guidelines` (do's, don'ts, approved and banned claims), `featuredCampaignIds` (pinned, in order; `featuredCampaignId` is the single form of the same thing), `stats` (which figures computed by Click Ambassador the page shows), `videoUrl`, `secondaryColor`, `logoDarkUrl`, `coverFocus`, `coverMobileUrl` (a crop for phones), `theme` (button corners and heading style, from fixed lists) and `seo` (title, description and image of a shared link; `noindex`). An address is one you host or the `url` assets.upload_url returned. Only the fields sent change, each as a whole; send null to clear one. Public at once.
          */
         patch: operations["organization.page.update"];
+        trace?: never;
+    };
+    "/api/v1/organization/page/sources": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Recruiting links: visits and applications per source
+         * @description A link to the company page or to a campaign listing with `?ref=<source>` (letters, digits, - and _, like `?ref=tiktok-bio`) is counted under that source, and a creator who arrives by it and applies or joins keeps it on the application. Per source: `visits` (openings of the company page and of listings, one per visitor, page and day; bots are left out), `uniqueVisitors` (different visitors among them, told apart per day by a hash of address and browser that is not kept beyond it), `applicationsStarted` (join forms opened) and `applications` (creators who applied or joined). The row with `source` null counts openings without a ref. Most visited first. Reads only.
+         */
+        get: operations["organization.page.sources"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/organization/page/analytics": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Company page and listings in figures
+         * @description Over the company page and the organization's campaign listings together: `views` and `uniqueVisitors` (counted as in organization.page.sources), `applicationsStarted` (join forms opened by signed-in creators) and `applicationsFinished` (creators who applied or joined, by any way in), `sections` (for each part of the company page, in how many visits it scrolled into view) and `sources` (the rows of organization.page.sources). Counted from the day visitors were first told apart; earlier openings are in `views` only. Reads only.
+         */
+        get: operations["organization.page.analytics"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/organization/verification": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Start verifying the organization by its website's domain
+         * @description Returns a DNS TXT record to create on the domain of the organization's website (set `website` first). Once it is there, call organization.verification.check. Calling this again for the same domain returns the same record; changing the website afterwards ends the check and a verification made this way. The only method here is DNS. Needs a member who manages the organization. Free.
+         */
+        post: operations["organization.verification.start"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/organization/verification/check": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Look for the verification record and verify the organization
+         * @description Looks up the TXT record organization.verification.start issued. Found: the organization is `verified` and its page and campaign cards carry the Verified badge. Not found yet: still `pending` (a new DNS record can take up to an hour to be seen); call again later. `unverified` when no check was started.
+         */
+        post: operations["organization.verification.check"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
         trace?: never;
     };
     "/api/v1/organization/campaign-defaults": {
@@ -2299,9 +2983,29 @@ export interface paths {
         head?: never;
         /**
          * Edit the creator's profile
-         * @description Changes only the fields sent; the public page (when listed) shows them at once. Images are given as https URLs: files cannot be uploaded through the API. `listedPublicly: false` removes the creator from the public directory. A taken or reserved username answers 409 or 422.
+         * @description Changes only the fields sent; the public page (when listed) shows them at once. Images are given as https URLs: files cannot be uploaded through the API. `listedPublicly: false` removes the creator from the public directory. `showcaseClips: true` lets the companies the creator worked with show their verified clips on public pages (with an earnings band, never the amount); false takes them down at once. A taken or reserved username answers 409 or 422.
          */
         patch: operations["profile.update"];
+        trace?: never;
+    };
+    "/api/v1/creator/profile/referrals": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * The creator's invite link for other creators, and what it earned
+         * @description `url` is the creator's own link to share with creators who are not on Click Ambassador yet; whoever signs up through it within 30 days counts as invited by them. A clipping campaign whose terms carry `creatorReferralBonusCents` pays that bonus to the inviter, from its budget and once per invited creator, when the invited creator gets a first clip verified there; it is held like any earning, and not paid when both accounts are one person. `invited` counts sign-ups; `bonuses` what was earned per currency, reversed ones left out. Reads only.
+         */
+        get: operations["profile.referrals.get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
         trace?: never;
     };
     "/api/v1/creator/profile/trust": {
@@ -2426,6 +3130,46 @@ export interface paths {
          * @description Reads the account's public profile on the platform and looks for the issued code. `verified: true` proves ownership and replaces a self-reported follower count with the platform's own; `false` means the code is not in the bio yet (save the bio, wait a minute, retry). Answers 501 when the platform cannot be read: the code stays for an administrator to review.
          */
         post: operations["social_accounts.verification.check"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/creator/social-accounts/{id}/message-code": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Send a code to the account as a direct message
+         * @description Sends a code to the account as a direct message from Click Ambassador's own account on that platform (Instagram today); the creator reads it there and gives it to social_accounts.message_code.confirm. It arrives within a few minutes and may land in message requests. The code is never returned here. A new one can be sent every two minutes (429 before that), and it lasts 30 minutes. Platforms where no message can be sent answer 422 `unsupported`: use the bio code or sign-in.
+         */
+        post: operations["social_accounts.message_code.send"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/creator/social-accounts/{id}/message-code/confirm": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Confirm the code received by direct message
+         * @description `verified: true` proves the account is the creator's (`ownershipProof: dm_code`); the follower count stays self-reported. `false` means the code is wrong; five wrong tries void it and a new one must be sent.
+         */
+        post: operations["social_accounts.message_code.confirm"];
         delete?: never;
         options?: never;
         head?: never;
@@ -2705,7 +3449,7 @@ export interface paths {
         };
         /**
          * A campaign's source material
-         * @description The files and links the business provides for a campaign (footage, logos, guidelines). Accepted participants get everything; anyone else who may view the campaign gets only the assets open to them. `canDownload` is false for view-only assets. Reads only.
+         * @description The files and links the business provides for a campaign (footage, logos, guidelines). Accepted participants get everything; anyone else who may view the campaign gets only the assets open to them. `canDownload` is false for view-only assets. An asset may be made for one of the brief's angles (`angleId`) or one platform (`platform`); `angle` and `platform` narrow the list to that kit, which always includes the assets made for every angle and platform. Reads only.
          */
         get: operations["creator.campaigns.assets.list"];
         put?: never;
@@ -2978,9 +3722,29 @@ export interface paths {
         get?: never;
         /**
          * Give the brand the ad code of a clip, or withdraw it
-         * @description In a campaign whose rights include paid ads (`rights.paidAds` on the publication), the brand needs the creator's authorization to run each clip as an ad: on TikTok the Spark Ads code (the clip's Ad settings, Generate code), on Instagram and Facebook the partnership ad code. Send it as `code`; send null to withdraw it. The brand reads it on the publication. Refused (422) where the campaign does not run ads. Moves no money.
+         * @description In a campaign whose rights include paid ads (`rights.paidAds` on the publication), the brand needs the creator's authorization to run each clip as an ad: on TikTok the Spark Ads code (the clip's Ad settings, Generate code), on Instagram and Facebook the partnership ad code. Send it as `code`, with `expiresAt` when the platform gave the code an end date (a TikTok Spark code is generated for 7, 30, 60 or 365 days), so the brand is warned before it lapses; send null to withdraw it. The creator is asked for it when the clip is verified and reminded once if none arrives. The brand reads it on the publication. Refused (422) where the campaign does not run ads. Moves no money.
          */
         put: operations["creator.publications.ad_code.set"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/creator/campaigns/{id}/clips/funnel": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * The creator's clips with their referral links
+         * @description For a clipping campaign that also enters its creators in a referral program: each of the creator's clips with its own referral link (put it in the caption or bio of that clip), its views, the clicks on the link and, where known, the sign-ups, paying customers and commission it brought. Numbers that are not known are null. Reads only.
+         */
+        get: operations["creator.campaigns.clips.funnel"];
+        put?: never;
         post?: never;
         delete?: never;
         options?: never;
@@ -3749,7 +4513,7 @@ export interface paths {
         };
         /**
          * One company page
-         * @description A company's public page: description, brands, visible reviews by creators and its open campaigns (`page` pages those). A suspended company or one without an open campaign reads as not found. Needs no credentials.
+         * @description A company's public page: description, its sections (about, value cards, results, top creators, gallery, questions, press, brand guidelines, contact), featured campaigns, `trust` figures computed from records, brands, visible reviews by creators and its open campaigns (`page` pages those). A suspended company or one without an open campaign reads as not found. Needs no credentials.
          */
         get: operations["public.companies.get"];
         put?: never;
@@ -3927,6 +4691,7 @@ export interface components {
             kind: "business" | "agency";
             name: string;
             slug: string;
+            previousSlugs: string[];
             website: string | null;
             industry: string | null;
             description: string | null;
@@ -3935,6 +4700,8 @@ export interface components {
             tagline: string | null;
             accentColor: string | null;
             featuredCampaignId: string | null;
+            page: unknown;
+            verification: unknown | null;
             country: string | null;
             contactEmail: string | null;
             platformFeeBps: number | null;
@@ -4034,8 +4801,13 @@ export interface components {
             earnedCents: number;
             paidCents: number;
             moderationNote: string | null;
+            /** @description Why a `paused` campaign is paused: `manual` (a member paused it), `moderation` (Click Ambassador did; `moderationNote` says why), `payment_failed` (an invoice of the organization is overdue). Null in every other status; a campaign out of money is `budget_exhausted`, not paused */
+            pausedReason: ("manual" | "moderation" | "payment_failed") | null;
+            /** @description The user who paused it; null when it was paused automatically */
+            pausedBy: string | null;
             createdBy: string | null;
             publishedAt: string | null;
+            termsVersion: number;
             /** Format: date-time */
             createdAt: string;
         };
@@ -4050,6 +4822,32 @@ export interface components {
             logoUrl: string | null;
             /** Format: date-time */
             createdAt: string;
+        };
+        CampaignDiff: {
+            /** Format: uuid */
+            campaignId: string;
+            /** @enum {string} */
+            status: "draft" | "pending_review" | "scheduled" | "active" | "paused" | "budget_exhausted" | "completed" | "cancelled" | "archived";
+            /** @description True when the document changes nothing */
+            same: boolean;
+            changes: {
+                /** @description `name`, or `config.cpmCents` for a field of an object */
+                path: string;
+                /** @description On the campaign now; null when absent */
+                from: (number | string | boolean | {
+                    [key: string]: unknown;
+                } | (number | string | boolean | {
+                    [key: string]: unknown;
+                })[]) | null;
+                /** @description In the document; null when absent */
+                to: (number | string | boolean | {
+                    [key: string]: unknown;
+                } | (number | string | boolean | {
+                    [key: string]: unknown;
+                })[]) | null;
+                /** @enum {string} */
+                via: "campaigns.update" | "campaigns.terms.update" | "campaigns.listing.update" | "campaigns.fund" | "campaigns.budget.lower";
+            }[];
         };
         ProgramConnection: {
             /** @enum {string} */
@@ -4077,11 +4875,105 @@ export interface components {
             ruleSummary: string;
             missingScopes: string[];
         };
+        CampaignTermsVersion: {
+            /** Format: uuid */
+            id: string;
+            /** Format: uuid */
+            campaignId: string;
+            version: number;
+            /** @description The whole campaign config as of this version */
+            config: {
+                [key: string]: unknown;
+            };
+            /**
+             * @description `initial`: the terms the campaign was published with. `edit`: changed while nobody had joined. `raise`: better for creators, in force at once. `cut`: in force after its notice period
+             * @enum {string}
+             */
+            kind: "initial" | "edit" | "raise" | "cut";
+            /** @description Each changed field, before and after */
+            changes: {
+                [key: string]: {
+                    from: (number | string | boolean | {
+                        [key: string]: unknown;
+                    } | {
+                        [key: string]: unknown;
+                    }[]) | null;
+                    to: (number | string | boolean | {
+                        [key: string]: unknown;
+                    } | {
+                        [key: string]: unknown;
+                    }[]) | null;
+                };
+            };
+            /** Format: date-time */
+            effectiveAt: string;
+            appliedAt: string | null;
+            createdBy: string | null;
+            /** Format: date-time */
+            createdAt: string;
+        };
         CampaignListing: {
+            /**
+             * @default {
+             *       "order": [],
+             *       "hidden": []
+             *     }
+             */
+            sections: {
+                /**
+                 * @description Sections in the order the listing shows them; ones left out follow in the usual order
+                 * @default []
+                 */
+                order: ("stats" | "about" | "gallery" | "clips" | "offer" | "pay" | "calculator" | "perks" | "brief" | "eligibility" | "questions" | "faq" | "dates")[];
+                /**
+                 * @description Sections the listing leaves out. `pay`, `brief` and `eligibility` are always shown. `clips`: example clips, the campaign's most viewed verified clips of creators who agreed to be shown
+                 * @default []
+                 */
+                hidden: ("stats" | "about" | "gallery" | "clips" | "offer" | "pay" | "calculator" | "perks" | "brief" | "eligibility" | "questions" | "faq" | "dates")[];
+            };
+            /**
+             * @description The language the listing's own text is written in
+             * @default en
+             */
+            language: string;
+            /**
+             * @description The listing's text in other languages, keyed by locale (`es`, `pt-BR`): `headline`, `summary`, `highlights`, `faq`, written by the business. The public listing picks one from the visitor's browser languages, the creator workspace from the creator's languages; nothing is translated by machine
+             * @default {}
+             */
+            translations: {
+                [key: string]: {
+                    /** @description The listing's title, in place of the campaign name */
+                    headline?: string;
+                    /** @description In place of the campaign description */
+                    summary?: string;
+                    highlights?: string[];
+                    faq?: {
+                        question: string;
+                        answer: string;
+                    }[];
+                };
+            };
             /** Format: uri */
             coverUrl?: string;
-            /** @default [] */
-            gallery: string[];
+            /**
+             * @description Pictures and videos of the listing. Each is an image address, or {url, type, caption}: an address you host or the `url` assets.upload_url returned; a video is an uploaded file or a YouTube or TikTok link
+             * @default []
+             */
+            gallery: (string | {
+                /** Format: uri */
+                url: string;
+                /**
+                 * @default image
+                 * @enum {string}
+                 */
+                type: "image" | "video";
+                caption?: string;
+            })[];
+            /**
+             * @description Counts the listing shows, computed from records: creators (accepted creators), clips (verified publications), paid (paid out to creators). Each appears once it is above zero
+             * @default []
+             */
+            liveStats: ("creators" | "clips" | "paid")[];
             /** @default [] */
             highlights: string[];
             /** @default [] */
@@ -4121,7 +5013,7 @@ export interface components {
             /** Format: uuid */
             creatorId: string;
             /** @enum {string} */
-            status: "invited" | "applied" | "pending_approval" | "approved" | "active" | "suspended" | "rejected" | "completed" | "withdrawn";
+            status: "invited" | "applied" | "pending_approval" | "waitlisted" | "approved" | "active" | "suspended" | "rejected" | "completed" | "withdrawn";
             applicationNote: string | null;
             applicationAnswers: {
                 questionId: string;
@@ -4129,8 +5021,10 @@ export interface components {
                 answer: string;
             }[];
             tags: string[];
+            shortlisted: boolean;
             invitationId: string | null;
             socialAccountIds: string[];
+            source: string | null;
             /** @description Per-creator compensation terms that replace the campaign's, or null */
             compensationOverride: {
                 [key: string]: unknown;
@@ -4139,8 +5033,19 @@ export interface components {
             referralCode: string | null;
             referralUrl: string | null;
             acceptedAt: string | null;
+            waitlistedAt: string | null;
             /** Format: date-time */
             createdAt: string;
+        };
+        RateCard: {
+            id: string;
+            title: string;
+            /** @enum {string} */
+            campaignType: "clipping" | "ambassador";
+            /** @description A creator's own pay, the shape participations.terms.set takes for that campaign type */
+            terms: {
+                [key: string]: unknown;
+            };
         };
         Invitation: {
             /** Format: uuid */
@@ -4155,12 +5060,37 @@ export interface components {
             message: string | null;
             followUpDays: number[];
             followUpsSent: number;
+            followUpMessages: string[];
+            subject: string | null;
+            variant: ("a" | "b") | null;
+            batchId: string | null;
+            openedAt: string | null;
+            openedStep: number | null;
             /** @enum {string} */
             status: "pending" | "accepted" | "revoked" | "expired";
             expiresAt: string | null;
             createdBy: string | null;
             /** Format: date-time */
             createdAt: string;
+        };
+        InvitationSendStats: {
+            /** Format: uuid */
+            batchId: string;
+            /** Format: date-time */
+            createdAt: string;
+            invitations: number;
+            variants: {
+                /** @description null: the send was not split */
+                variant: ("a" | "b") | null;
+                subject: string | null;
+                steps: {
+                    step: number;
+                    afterDays: number;
+                    sent: number;
+                    opened: number;
+                    accepted: number;
+                }[];
+            }[];
         };
         ContentDraft: {
             /** Format: uuid */
@@ -4173,6 +5103,8 @@ export interface components {
             creatorId: string;
             /** @enum {string} */
             platform: "tiktok" | "instagram" | "youtube" | "facebook" | "x";
+            angle: string | null;
+            hook: string | null;
             /** @enum {string} */
             status: "pending" | "changes_requested" | "approved" | "rejected";
             /** @description Every version the creator sent with the answer it got, oldest first; the last is the current one */
@@ -4204,26 +5136,87 @@ export interface components {
                  */
                 by?: "review" | "deadline";
             }[];
-            /** @description The current version against the brief: mentions, hashtags, disclosure, prohibited claims (word for word, and by meaning where a reader is configured), length and frame */
+            /** @description The current version against the brief: mentions (written or said), `spokenMentions` (must be said), hashtags, disclosure, prohibited claims (in the caption and in what is said, word for word, and by meaning where the organization saved an AI key), length and frame */
             checks: {
                 rule: string;
                 ok: boolean;
+                /** @enum {string} */
+                kind?: "mention" | "spoken" | "hashtag" | "disclosure" | "claim" | "length" | "frame";
+                /** @description The mention, hashtag, disclosure or claim the rule is about */
+                value?: string;
+                /** @description Whether it is written in the caption or hashtags */
+                caption?: boolean;
+                /** @description Whether it is said in the video; null when the video could not be heard (the draft is not a video file, or it has no sound) */
+                transcript?: boolean | null;
+                /** @description Where in the video it is said */
+                atSeconds?: number;
             }[];
+            /** @description What is said in the current version's video, heard by our own speech-to-text; `text` is empty when nobody speaks. Null when the draft is not a video file at a public https address (a page that plays it cannot be heard) */
+            transcript: {
+                language: string;
+                text: string;
+                segments: {
+                    start: number;
+                    end: number;
+                    text: string;
+                }[];
+            } | null;
             publicationId: string | null;
-            /** @description The published post compared with this draft (hashtags, length), where the platform lets the post be read; null until then. Not ok: the publication waits for a reviewer and earns nothing meanwhile */
+            /** @description The published post compared with this draft, once; null until then. `ok: false`: the publication waits for a reviewer and earns nothing meanwhile (fraud alert `draft_mismatch`) */
             postMatch: {
                 /** Format: date-time */
                 checkedAt: string;
-                ok: boolean;
+                /** @description False when a check failed, true when every check that ran passed, null when none could run */
+                ok: boolean | null;
                 problems: string[];
                 /**
-                 * @description The video itself, where the platform publishes pictures of it (YouTube): `match` when those pictures are moments of the approved draft, `differ` when they are not (a problem), `unread` when the draft is a link to a page and not a video file; absent where the platform gives no pictures
+                 * @description The `video` check in one word; `unread`: the draft is a link to a page and not a video file
                  * @enum {string}
                  */
                 frames?: "match" | "differ" | "unread";
+                /** @description Each comparison. `ok: null` with a `reason` means it could not run (`platform_does_not_expose_text`, `platform_does_not_expose_length`, `platform_does_not_expose_media`, `draft_is_not_a_video_file`, `draft_does_not_state_its_length`, `could_not_be_heard`, `no_speech`): never a pass. `video`: `stills_phash` compares the pictures a platform publishes of the video (YouTube) with the draft's frames, `frame_phash` the posted file itself (sandbox `videoUrl`). `audio`: `transcript` compares what is said, where the posted file can be heard */
+                checks?: {
+                    hashtags: {
+                        ok: boolean | null;
+                        reason?: string;
+                        similarity?: number;
+                        method?: string;
+                        threshold?: number;
+                        draftSeconds?: number;
+                        postSeconds?: number;
+                    };
+                    length: {
+                        ok: boolean | null;
+                        reason?: string;
+                        similarity?: number;
+                        method?: string;
+                        threshold?: number;
+                        draftSeconds?: number;
+                        postSeconds?: number;
+                    };
+                    video: {
+                        ok: boolean | null;
+                        reason?: string;
+                        similarity?: number;
+                        method?: string;
+                        threshold?: number;
+                        draftSeconds?: number;
+                        postSeconds?: number;
+                    };
+                    audio: {
+                        ok: boolean | null;
+                        reason?: string;
+                        similarity?: number;
+                        method?: string;
+                        threshold?: number;
+                        draftSeconds?: number;
+                        postSeconds?: number;
+                    };
+                };
             } | null;
             /** Format: date-time */
             submittedAt: string;
+            slaWarnedAt: string | null;
             decidedAt: string | null;
             /** Format: date-time */
             createdAt: string;
@@ -4257,13 +5250,24 @@ export interface components {
             verifiedAt: string | null;
             lastSyncedAt: string | null;
             syncError: string | null;
-            /** @description Which of the brief's angles the clip takes, when the creator said */
+            /** @description The id of the brief's angle the clip takes (`brief.angles[].id`), when the creator said, at submission or on the draft it was made from */
             angle: string | null;
             /** @description The creator's authorization to run the clip as a paid ad (a TikTok Spark Ads code, a Meta partnership ad code), in a campaign whose `config.rights.paidAds` is on */
             adCode: string | null;
             adCodeAt: string | null;
+            /** @description When the platform stops honouring the ad code, where the creator said */
+            adCodeExpiresAt: string | null;
+            /** @description When a member marked the ad code as put into an ad (publications.ad_code.mark_used) */
+            adCodeUsedAt: string | null;
+            /** @description When the creator was reminded that the clip has no ad code yet; sent once */
+            adCodeRemindedAt: string | null;
+            /** @description The hook of that angle's library the clip opens with, when the creator said */
+            hook: string | null;
+            approvedViews: number | null;
+            termsVersion: number | null;
             /** @description The earlier publication this is the same video as (by the same creator on another account, or by another creator in the campaign). The first post of a video counts; a later one waits in `pending_verification` with a `duplicate_clip` fraud alert until a reviewer decides. Detected where the platform publishes pictures of the video (YouTube) */
             duplicateOfId: string | null;
+            topPerformerAt: string | null;
             creatorName: string;
             creatorUsername: string;
             accountHandle: string | null;
@@ -4283,6 +5287,61 @@ export interface components {
                 /** @description Whether the creator has given the ad code (the code itself is `adCode`) */
                 adCode: boolean;
             } | null;
+        };
+        AngleTotals: {
+            /** @description The angle's id; null: clips that named none */
+            angle: string | null;
+            name: string | null;
+            /** @description The angle's own rate, when it has one */
+            cpmPercent: number | null;
+            publications: number;
+            views: number;
+            /** @description The sum of these clips' `settledCents` */
+            settledCents: number;
+            /** @description The angle's clips that named the hook they open with, per hook, most viewed first */
+            hooks: {
+                hook: string;
+                publications: number;
+                views: number;
+                /** @description Integer cents */
+                settledCents: number;
+            }[];
+        };
+        AdCodeBoard: {
+            counts: {
+                missing: number;
+                received: number;
+                expiring: number;
+                expired: number;
+                used: number;
+            };
+            clips: components["schemas"]["AdCodeRow"][];
+        };
+        AdCodeRow: {
+            /** Format: uuid */
+            id: string;
+            /** Format: uuid */
+            campaignId: string;
+            campaignName: string;
+            /** Format: uuid */
+            creatorId: string;
+            creatorName: string;
+            creatorUsername: string;
+            /** @enum {string} */
+            platform: "tiktok" | "instagram" | "youtube" | "facebook" | "x";
+            url: string;
+            views: number;
+            verifiedAt: string | null;
+            /**
+             * @description `missing`: verified, no code yet. `received`: a code, not used. `expiring`: its end date is within 7 days. `expired`: past it. `used`: marked as put into an ad
+             * @enum {string}
+             */
+            status: "missing" | "received" | "expiring" | "expired" | "used";
+            adCode: string | null;
+            adCodeAt: string | null;
+            adCodeExpiresAt: string | null;
+            adCodeUsedAt: string | null;
+            adCodeRemindedAt: string | null;
         };
         PublicationDetail: {
             /** Format: uuid */
@@ -4310,13 +5369,24 @@ export interface components {
             verifiedAt: string | null;
             lastSyncedAt: string | null;
             syncError: string | null;
-            /** @description Which of the brief's angles the clip takes, when the creator said */
+            /** @description The id of the brief's angle the clip takes (`brief.angles[].id`), when the creator said, at submission or on the draft it was made from */
             angle: string | null;
             /** @description The creator's authorization to run the clip as a paid ad (a TikTok Spark Ads code, a Meta partnership ad code), in a campaign whose `config.rights.paidAds` is on */
             adCode: string | null;
             adCodeAt: string | null;
+            /** @description When the platform stops honouring the ad code, where the creator said */
+            adCodeExpiresAt: string | null;
+            /** @description When a member marked the ad code as put into an ad (publications.ad_code.mark_used) */
+            adCodeUsedAt: string | null;
+            /** @description When the creator was reminded that the clip has no ad code yet; sent once */
+            adCodeRemindedAt: string | null;
+            /** @description The hook of that angle's library the clip opens with, when the creator said */
+            hook: string | null;
+            approvedViews: number | null;
+            termsVersion: number | null;
             /** @description The earlier publication this is the same video as (by the same creator on another account, or by another creator in the campaign). The first post of a video counts; a later one waits in `pending_verification` with a `duplicate_clip` fraud alert until a reviewer decides. Detected where the platform publishes pictures of the video (YouTube) */
             duplicateOfId: string | null;
+            topPerformerAt: string | null;
             campaignName: string;
             currency: string;
             history: {
@@ -4337,7 +5407,7 @@ export interface components {
             /** Format: uuid */
             participationId: string;
             /** @enum {string} */
-            participationStatus: "invited" | "applied" | "pending_approval" | "approved" | "active" | "suspended" | "rejected" | "completed" | "withdrawn";
+            participationStatus: "invited" | "applied" | "pending_approval" | "waitlisted" | "approved" | "active" | "suspended" | "rejected" | "completed" | "withdrawn";
             /** Format: uuid */
             campaignId: string;
             campaignName: string;
@@ -4450,6 +5520,7 @@ export interface components {
             status: "pending" | "succeeded" | "failed" | "refunded";
             provider: string;
             externalId: string | null;
+            autoTopUp: boolean;
             /** Format: date-time */
             createdAt: string;
         };
@@ -4468,6 +5539,10 @@ export interface components {
             /** @description Money paid in and not refunded */
             fundedCents: number;
             needsBudget: boolean;
+            /** @description Average charged to the budget per day over the last 7 days; null without enough history */
+            dailySpendCents: number | null;
+            /** @description When the remaining budget runs out at dailySpendCents; null when unknown or not active */
+            forecastExhaustedAt: string | null;
         };
         Invoices: {
             credit: {
@@ -4529,6 +5604,86 @@ export interface components {
             /** Format: date-time */
             createdAt: string;
             resolvedAt: string | null;
+        };
+        CampaignFunnel: {
+            /** Format: uuid */
+            campaignId: string;
+            currency: string;
+            /** @description The linked referral program (`config.referralCampaignId`); null without one, and then no clip has a referral link */
+            referralCampaignId: string | null;
+            /** @description Whether sign-ups, paying customers and revenue are known per clip. True where Click Ambassador attributes the customers itself (a program on another platform, reported with the click id). For a Referalli program, which attributes customers itself: true once its first referred customer has been read back with the clip they came through (the clip id travels as the link's sub-ID and is read from the referral's attribution journey, within the hour); until then only views and clicks are per clip */
+            customersByClip: boolean;
+            totals: components["schemas"]["FunnelGroup"];
+            byCreator: components["schemas"]["FunnelGroup"][];
+            byAngle: components["schemas"]["FunnelGroup"][];
+            byPlatform: components["schemas"]["FunnelGroup"][];
+        };
+        FunnelGroup: {
+            /** @description The creator's id, the angle or the platform; null for clips without an angle, and for the totals */
+            key: string | null;
+            /** @description The creator's name, the angle or the platform */
+            label: string;
+            clips: number;
+            views: number;
+            /** @description What the clips earned for their views, gross */
+            viewEarningsCents: number;
+            /** @description Clicks on the clips' own referral links. Null when it is not known, never a zero */
+            clicks: number | null;
+            /** @description Customers who came through them. Null when it is not known, never a zero */
+            signups: number | null;
+            /** @description Of those, the ones who have paid. Null when it is not known, never a zero */
+            paidCustomers: number | null;
+            /** @description Their attributed order value. Null when it is not known, never a zero */
+            revenueCents: number | null;
+            /** @description The creators' commissions on it. Null when it is not known, never a zero */
+            commissionCents: number | null;
+            /** @description viewEarningsCents plus the commissions that are known */
+            spendCents: number;
+            /** @description Cost per paying customer: spendCents / paidCustomers; null without a known paying customer */
+            cacCents: number | null;
+            /** @description Return on spend: revenueCents / spendCents (2 = two dollars of revenue per dollar spent); null while revenue is not known or nothing was spent */
+            roas: number | null;
+        };
+        ClipFunnel: {
+            /** Format: uuid */
+            campaignId: string;
+            currency: string;
+            /** @description The linked referral program (`config.referralCampaignId`); null without one, and then no clip has a referral link */
+            referralCampaignId: string | null;
+            /** @description Whether sign-ups, paying customers and revenue are known per clip. True where Click Ambassador attributes the customers itself (a program on another platform, reported with the click id). For a Referalli program, which attributes customers itself: true once its first referred customer has been read back with the clip they came through (the clip id travels as the link's sub-ID and is read from the referral's attribution journey, within the hour); until then only views and clicks are per clip */
+            customersByClip: boolean;
+            clips: {
+                /** Format: uuid */
+                publicationId: string;
+                url: string;
+                platform: string;
+                angle: string | null;
+                /** @enum {string} */
+                status: "submitted" | "pending_verification" | "verified" | "rejected" | "restricted" | "removed" | "unavailable";
+                /** Format: date-time */
+                submittedAt: string;
+                /** Format: uuid */
+                creatorId: string;
+                username: string;
+                displayName: string;
+                views: number;
+                /** @description What the clip has earned for its views, gross */
+                viewEarningsCents: number;
+                /** @description The clip's own referral link, for its caption or the creator's bio: it leads where the creator's referral link leads and counts the click for this clip. Null until the creator has a referral link in the linked program */
+                referralUrl: string | null;
+                /** @description Counted clicks on the clip's link (no bots, not the creator). Null when it is not known, never a zero */
+                clicks: number | null;
+                /** @description Customers who came through the clip's link. Null when it is not known, never a zero */
+                signups: number | null;
+                /** @description Of those, the ones who have paid. Null when it is not known, never a zero */
+                paidCustomers: number | null;
+                /** @description Their attributed order value. Null when it is not known, never a zero */
+                revenueCents: number | null;
+                /** @description The creator's commission on it. Null when it is not known, never a zero */
+                commissionCents: number | null;
+                /** @description (viewEarningsCents + commissionCents) / paidCustomers; null without a paying customer */
+                costPerPaidCustomerCents: number | null;
+            }[];
         };
         ClippingCampaignAnalytics: {
             /** Format: uuid */
@@ -4610,6 +5765,82 @@ export interface components {
                 commissionCents: number;
             }[];
         };
+        CampaignReportRow: {
+            /** Format: uuid */
+            campaignId: string;
+            name: string;
+            /** @enum {string} */
+            type: "clipping" | "ambassador";
+            status: string;
+            currency: string;
+            /** @description Charged to the budget in the range */
+            spendCents: number;
+            /** @description Gained in the range, on verified clips */
+            views: number;
+            clips: number;
+            creators: number;
+            /** @description Referral clicks; null when none were recorded in the range */
+            clicks: number | null;
+            /** @description Pending and approved */
+            conversions: number;
+            /** @description Integer cents */
+            revenueCents: number;
+            /** @description Integer cents */
+            commissionCents: number;
+        };
+        ReportingSettings: {
+            /** @description The weekly report by email; null when off */
+            report: {
+                /** @description 0 = Sunday to 6 = Saturday, UTC */
+                weekday: number;
+                /** @description User ids of members */
+                recipients: string[];
+            } | null;
+            /** @description The daily digest; null when off. The webhook address is never returned */
+            digest: {
+                /** @enum {string} */
+                service: "slack" | "discord";
+                hourUtc: number;
+                lastSentDay: string | null;
+                /** @description Why the last digest was not delivered; null after a delivery */
+                lastError: string | null;
+            } | null;
+            /** @description The organization's own bucket for the weekly data push; null when none. The secret key is never returned */
+            exportBucket: {
+                endpoint: string;
+                bucket: string;
+                region: string;
+                accessKeyId: string;
+                prefix: string;
+                /** @description The Monday of the last week pushed */
+                lastPushedWeek: string | null;
+                /** @description Why the last push failed; null after a success */
+                lastError: string | null;
+            } | null;
+        };
+        DatasetExport: {
+            /** @enum {string} */
+            dataset: "publications" | "earnings" | "participations" | "conversions";
+            /** @description The file's content, RFC 4180 */
+            csv: string;
+        };
+        ExportResult: {
+            /** @description For `link` */
+            files?: {
+                /** @enum {string} */
+                dataset: "publications" | "earnings" | "participations" | "conversions";
+                /** @description GET it before `expiresAt` */
+                url: string;
+                /** Format: date-time */
+                expiresAt: string;
+            }[];
+            /** @description For `bucket` */
+            pushed?: {
+                bucket: string;
+                /** @description The objects written */
+                keys: string[];
+            };
+        };
         CreatorSearchResult: {
             /** Format: uuid */
             creatorId: string;
@@ -4631,6 +5862,8 @@ export interface components {
                  * @constant
                  */
                 verified?: "youtube";
+                /** @description With `verified`: the day (YYYY-MM-DD) the figures were read; they are read again every week */
+                asOf?: string;
                 /**
                  * @description The largest age group
                  * @enum {string}
@@ -4707,6 +5940,12 @@ export interface components {
             tags: string[];
             source: string | null;
             preferredCompensation: string | null;
+            /** @description The member who looks after this creator */
+            ownerUserId: string | null;
+            /** @description Values of the organization's custom fields (creator_fields.list), by field id */
+            customFields: {
+                [key: string]: string;
+            };
             trackedSince: string | null;
             lists: {
                 /** Format: uuid */
@@ -4722,7 +5961,7 @@ export interface components {
                 /** @enum {string} */
                 campaignStatus: "draft" | "pending_review" | "scheduled" | "active" | "paused" | "budget_exhausted" | "completed" | "cancelled" | "archived";
                 /** @enum {string} */
-                participationStatus: "invited" | "applied" | "pending_approval" | "approved" | "active" | "suspended" | "rejected" | "completed" | "withdrawn";
+                participationStatus: "invited" | "applied" | "pending_approval" | "waitlisted" | "approved" | "active" | "suspended" | "rejected" | "completed" | "withdrawn";
                 /** Format: date-time */
                 joinedAt: string;
                 acceptedAt: string | null;
@@ -4759,6 +5998,11 @@ export interface components {
             tags: string[];
             source: string | null;
             preferredCompensation: string | null;
+            ownerUserId: string | null;
+            /** @description Values of the organization's custom fields (creator_fields.list), by field id */
+            customFields: {
+                [key: string]: string;
+            };
             /** Format: date-time */
             createdAt: string;
         };
@@ -4826,6 +6070,67 @@ export interface components {
             notify: boolean;
             /** Format: date-time */
             lastCheckedAt: string;
+            /** Format: date-time */
+            createdAt: string;
+        };
+        SimilarCreator: {
+            /** Format: uuid */
+            creatorId: string;
+            username: string;
+            displayName: string;
+            avatarUrl: string | null;
+            country: string | null;
+            categories: string[];
+            socialAccounts: components["schemas"]["SocialAccount"][];
+            pipelineStatus: ("prospect" | "contacted" | "interested" | "invitation_sent" | "registered" | "application_received" | "approved" | "active" | "inactive") | null;
+            similarity: number;
+            parts: {
+                [key: string]: {
+                    points: number;
+                    /** @description 0 when the part could not be compared */
+                    max: number;
+                };
+            };
+        };
+        CreatorField: {
+            id: string;
+            label: string;
+            /** @enum {string} */
+            type: "text" | "number" | "date";
+        };
+        CreatorTaskWithCreator: {
+            /** Format: uuid */
+            id: string;
+            /** Format: uuid */
+            orgId: string;
+            /** Format: uuid */
+            creatorId: string;
+            title: string;
+            dueAt: string | null;
+            assigneeUserId: string | null;
+            doneAt: string | null;
+            remindedAt: string | null;
+            createdBy: string | null;
+            /** Format: date-time */
+            createdAt: string;
+            creator: {
+                username: string;
+                displayName: string;
+            };
+        };
+        CreatorTask: {
+            /** Format: uuid */
+            id: string;
+            /** Format: uuid */
+            orgId: string;
+            /** Format: uuid */
+            creatorId: string;
+            title: string;
+            dueAt: string | null;
+            assigneeUserId: string | null;
+            doneAt: string | null;
+            remindedAt: string | null;
+            createdBy: string | null;
             /** Format: date-time */
             createdAt: string;
         };
@@ -4940,6 +6245,8 @@ export interface components {
             /** @enum {string} */
             access: "downloadable" | "view_only" | "participants_only";
             usageNotes: string | null;
+            angleId: string | null;
+            platform: ("tiktok" | "instagram" | "youtube" | "facebook" | "x") | null;
             uploadedBy: string | null;
             /** Format: date-time */
             createdAt: string;
@@ -5238,6 +6545,7 @@ export interface components {
             kind: "business" | "agency";
             name: string;
             slug: string;
+            previousSlugs: string[];
             website: string | null;
             industry: string | null;
             description: string | null;
@@ -5254,6 +6562,172 @@ export interface components {
                 url: string;
             }[];
             featuredCampaignId: string | null;
+            /** @description The company page's sections, media, theme, sharing settings and brand guidelines (organization.page.update) */
+            page: {
+                /**
+                 * @default {
+                 *       "order": [],
+                 *       "hidden": []
+                 *     }
+                 */
+                sections: {
+                    /**
+                     * @description Sections in the order the page shows them; ones left out follow in the usual order
+                     * @default []
+                     */
+                    order: ("campaigns" | "about" | "values" | "results" | "creators" | "gallery" | "faq" | "press" | "guidelines" | "contact")[];
+                    /**
+                     * @description Sections the page leaves out. `campaigns` is always shown
+                     * @default []
+                     */
+                    hidden: ("campaigns" | "about" | "values" | "results" | "creators" | "gallery" | "faq" | "press" | "guidelines" | "contact")[];
+                };
+                /** @description Plain text. A blank line starts a paragraph; a line starting with `## ` is a heading */
+                about?: string;
+                /**
+                 * @description Why creators work with the company: none, or 3 to 6 cards
+                 * @default []
+                 */
+                values: {
+                    /** @enum {string} */
+                    icon: "dollar" | "bolt" | "clock" | "shield" | "heart" | "star" | "users" | "chart" | "message" | "globe";
+                    title: string;
+                    text: string;
+                }[];
+                /** @default [] */
+                faq: {
+                    question: string;
+                    answer: string;
+                }[];
+                /** @default [] */
+                gallery: {
+                    /**
+                     * @default image
+                     * @enum {string}
+                     */
+                    type: "image" | "video";
+                    /**
+                     * Format: uri
+                     * @description An address you host, or the `url` assets.upload_url returned. A video: an uploaded file, or a YouTube or TikTok link
+                     */
+                    url: string;
+                    caption?: string;
+                }[];
+                /**
+                 * @description "As seen on": where the company was written about
+                 * @default []
+                 */
+                press: {
+                    name: string;
+                    /** Format: uri */
+                    url: string;
+                    /** Format: uri */
+                    logoUrl?: string;
+                }[];
+                /** @default [] */
+                contact: {
+                    /** @description Like Email or Discord */
+                    label: string;
+                    /** @description An email address or a link */
+                    value: string;
+                }[];
+                /**
+                 * @description Campaigns of this organization pinned to the top of the page, in this order, while they are listed
+                 * @default []
+                 */
+                featuredCampaignIds: string[];
+                /**
+                 * @description Which computed figures the page shows. Each appears only once there are enough records behind it
+                 * @default [
+                 *       "totalPaid",
+                 *       "clipsVerified",
+                 *       "averageCpm",
+                 *       "payoutDays",
+                 *       "draftSla"
+                 *     ]
+                 */
+                stats: ("totalPaid" | "clipsVerified" | "averageCpm" | "payoutDays" | "draftSla")[];
+                /**
+                 * Format: uri
+                 * @description A video in place of the cover: an uploaded MP4 (assets.upload_url), or a YouTube or TikTok link
+                 */
+                videoUrl?: string;
+                /** @description With the accent colour, shades the band behind the page header */
+                secondaryColor?: string;
+                /**
+                 * Format: uri
+                 * @description The logo shown to visitors whose device uses a dark theme
+                 */
+                logoDarkUrl?: string;
+                /** @description The point of the cover image that stays in view when it is cropped, in percent from the left and from the top */
+                coverFocus?: {
+                    x: number;
+                    y: number;
+                };
+                /**
+                 * Format: uri
+                 * @description A cover cropped for phones, shown in place of the cover on screens narrower than 640 px
+                 */
+                coverMobileUrl?: string;
+                /**
+                 * @default {
+                 *       "buttons": "rounded",
+                 *       "headings": "heavy"
+                 *     }
+                 */
+                theme: {
+                    /**
+                     * @description Corners of the page's buttons: rounded, pill or square
+                     * @default rounded
+                     * @enum {string}
+                     */
+                    buttons: "rounded" | "pill" | "square";
+                    /**
+                     * @description How the page's headings are set in the one font the site ships: heavy (extra bold), medium (semibold) or caps (capitals)
+                     * @default heavy
+                     * @enum {string}
+                     */
+                    headings: "heavy" | "medium" | "caps";
+                };
+                /**
+                 * @default {
+                 *       "noindex": false
+                 *     }
+                 */
+                seo: {
+                    title?: string;
+                    description?: string;
+                    /**
+                     * Format: uri
+                     * @description The picture a shared link shows; the cover otherwise
+                     */
+                    imageUrl?: string;
+                    /**
+                     * @description Asks search engines not to list the company page
+                     * @default false
+                     */
+                    noindex: boolean;
+                };
+                /**
+                 * @description Brand guidelines, shown on the company page and linked from every campaign's brief
+                 * @default {
+                 *       "dos": [],
+                 *       "donts": [],
+                 *       "approvedClaims": [],
+                 *       "bannedClaims": []
+                 *     }
+                 */
+                guidelines: {
+                    /** @default [] */
+                    dos: string[];
+                    /** @default [] */
+                    donts: string[];
+                    /** @default [] */
+                    approvedClaims: string[];
+                    /** @default [] */
+                    bannedClaims: string[];
+                };
+            };
             country: string | null;
             contactEmail: string | null;
             platformFeeBps: number | null;
@@ -5263,6 +6737,7 @@ export interface components {
             suspendedAt: string | null;
             /** Format: date-time */
             createdAt: string;
+            verification: components["schemas"]["OrganizationVerification"];
             /** @description Whether the organization has saved its own Anthropic API key (organization.ai_key.set); the key itself is never returned */
             aiKeySet: boolean;
             /** @enum {string} */
@@ -5272,6 +6747,44 @@ export interface components {
                 average: number;
                 count: number;
             } | null;
+        };
+        OrganizationVerification: {
+            /**
+             * @description `pending`: a domain check was started (organization.verification.start) and has not passed yet
+             * @enum {string}
+             */
+            status: "verified" | "pending" | "unverified";
+            /** @description `dns`: the organization proved it controls its website's domain; `manual`: checked by Click Ambassador; null while unverified */
+            method: ("dns" | "manual") | null;
+            verifiedAt: string | null;
+        };
+        PageSource: {
+            source: string | null;
+            visits: number;
+            uniqueVisitors: number;
+            applicationsStarted: number;
+            applications: number;
+        };
+        PageAnalytics: {
+            views: number;
+            uniqueVisitors: number;
+            applicationsStarted: number;
+            applicationsFinished: number;
+            sections: {
+                /** @description A section of the company page, or `reviews` */
+                section: string;
+                views: number;
+            }[];
+            sources: components["schemas"]["PageSource"][];
+        };
+        VerificationRecord: {
+            domain: string;
+            /** @constant */
+            recordType: "TXT";
+            /** @description The name of the record, like _clickambassador.example.com */
+            recordName: string;
+            /** @description Its exact value */
+            recordValue: string;
         };
         CampaignDefaults: {
             messaging?: string;
@@ -5326,6 +6839,8 @@ export interface components {
                  * @constant
                  */
                 verified?: "youtube";
+                /** @description With `verified`: the day (YYYY-MM-DD) the figures were read; they are read again every week */
+                asOf?: string;
                 /**
                  * @description The largest age group
                  * @enum {string}
@@ -5346,6 +6861,8 @@ export interface components {
             featuredAccountIds: string[];
             /** @description Whether the creator appears in the public directory */
             listedPublicly: boolean;
+            /** @description Whether companies' public pages and campaign listings may show this creator's verified clips, with their name, the clip's views and a band of what they earned there (never the exact amount). Off unless the creator turns it on */
+            showcaseClips: boolean;
             /** @description Whether the Stripe payout account, if any, can receive money */
             payoutsEnabled: boolean;
             /** @description Set while the platform has suspended this creator: joining, messaging and payouts are refused */
@@ -5366,13 +6883,26 @@ export interface components {
             followersVerified: boolean;
             ownershipVerified: boolean;
             /** @enum {string} */
-            ownershipProof: "none" | "oauth" | "bio_code" | "manual";
+            ownershipProof: "none" | "oauth" | "bio_code" | "manual" | "dm_code";
             /** @description The code to paste into the account's public bio, once verification was started */
             verificationCode: string | null;
+            /** @description A proof by code lasts 90 days: after this the account is unverified until proven again. Null for sign-in and unverified accounts */
+            verifyAgainBy: string | null;
+            /** @description When a code was last sent to the account by direct message; null when none is waiting */
+            messageCodeSentAt: string | null;
             /** Format: date-time */
             createdAt: string;
             /** @description The creator signed in with the platform, so its own numbers can be read */
             oauthConnected: boolean;
+        };
+        CreatorReferrals: {
+            url: string;
+            invited: number;
+            bonuses: {
+                currency: string;
+                bonuses: number;
+                netCents: number;
+            }[];
         };
         CreatorTrustProfile: {
             /** Format: uuid */
@@ -5449,6 +6979,8 @@ export interface components {
             startsAt: string | null;
             endsAt: string | null;
             orgName: string;
+            /** @description Whether the organization behind the campaign is verified */
+            orgVerified: boolean;
             brand: {
                 /** Format: uuid */
                 id: string;
@@ -5460,7 +6992,7 @@ export interface components {
             summary: string | null;
             coverUrl: string | null;
             /** @description This creator's participation, if any */
-            participationStatus: ("invited" | "applied" | "pending_approval" | "approved" | "active" | "suspended" | "rejected" | "completed" | "withdrawn") | null;
+            participationStatus: ("invited" | "applied" | "pending_approval" | "waitlisted" | "approved" | "active" | "suspended" | "rejected" | "completed" | "withdrawn") | null;
             /** @description Whether the creator saved it */
             saved: boolean;
         };
@@ -5476,6 +7008,16 @@ export interface components {
             currency: string;
             /** @description `Fully funded`: the whole budget was paid in before the campaign opened. `Funded as it runs`: the business tops it up, and the campaign stops while the money is out. Null when the program pays creators itself */
             fundingLabel: string | null;
+            /** @description The referral program a creator is entered in by joining this campaign (the campaign's `config.referralCampaignId`): one application, pay per view and per referred customer. Null without one */
+            referral: {
+                /** Format: uuid */
+                campaignId: string;
+                name: string;
+                /** @description What a referral pays, e.g. `20% recurring for 12 months`; already part of the headline's `label` */
+                label: string;
+                /** @description The same with who pays it */
+                summary: string;
+            } | null;
         } | {
             /** @constant */
             type: "ambassador";
@@ -5488,6 +7030,12 @@ export interface components {
             conversionEvent: string;
             /** @description `Fully funded`: the whole budget was paid in before the campaign opened. `Funded as it runs`: the business tops it up, and the campaign stops while the money is out. Null when the program pays creators itself */
             fundingLabel: string | null;
+            /** @description A listed clipping campaign that enters its creators in this program too: joining that one gives both the pay per view and this commission */
+            partOf: {
+                /** Format: uuid */
+                campaignId: string;
+                name: string;
+            } | null;
         };
         CreatorOffsetPage: {
             limit: number;
@@ -5510,6 +7058,8 @@ export interface components {
             startsAt: string | null;
             endsAt: string | null;
             orgName: string;
+            /** @description Whether the organization behind the campaign is verified */
+            orgVerified: boolean;
             brand: {
                 /** Format: uuid */
                 id: string;
@@ -5521,7 +7071,7 @@ export interface components {
             summary: string | null;
             coverUrl: string | null;
             /** @description This creator's participation, if any */
-            participationStatus: ("invited" | "applied" | "pending_approval" | "approved" | "active" | "suspended" | "rejected" | "completed" | "withdrawn") | null;
+            participationStatus: ("invited" | "applied" | "pending_approval" | "waitlisted" | "approved" | "active" | "suspended" | "rejected" | "completed" | "withdrawn") | null;
             /** @description Why it is recommended, in a sentence */
             reason: string;
         };
@@ -5541,6 +7091,8 @@ export interface components {
             startsAt: string | null;
             endsAt: string | null;
             orgName: string;
+            /** @description Whether the organization behind the campaign is verified */
+            orgVerified: boolean;
             brand: {
                 /** Format: uuid */
                 id: string;
@@ -5601,7 +7153,7 @@ export interface components {
             /** Format: uuid */
             creatorId: string;
             /** @enum {string} */
-            status: "invited" | "applied" | "pending_approval" | "approved" | "active" | "suspended" | "rejected" | "completed" | "withdrawn";
+            status: "invited" | "applied" | "pending_approval" | "waitlisted" | "approved" | "active" | "suspended" | "rejected" | "completed" | "withdrawn";
             applicationNote: string | null;
             applicationAnswers: {
                 questionId: string;
@@ -5610,12 +7162,14 @@ export interface components {
             }[];
             invitationId: string | null;
             socialAccountIds: string[];
+            source: string | null;
             /** @description Terms agreed with this creator that replace the campaign's, when the business set any */
             compensationOverride: unknown;
             referralParticipantId: string | null;
             referralCode: string | null;
             referralUrl: string | null;
             acceptedAt: string | null;
+            waitlistedAt: string | null;
             /** Format: date-time */
             createdAt: string;
         };
@@ -5635,6 +7189,8 @@ export interface components {
             startsAt: string | null;
             endsAt: string | null;
             orgName: string;
+            /** @description Whether the organization behind the campaign is verified */
+            orgVerified: boolean;
             brand: {
                 /** Format: uuid */
                 id: string;
@@ -5646,7 +7202,7 @@ export interface components {
             summary: string | null;
             coverUrl: string | null;
             /** @description This creator's participation, if any */
-            participationStatus: ("invited" | "applied" | "pending_approval" | "approved" | "active" | "suspended" | "rejected" | "completed" | "withdrawn") | null;
+            participationStatus: ("invited" | "applied" | "pending_approval" | "waitlisted" | "approved" | "active" | "suspended" | "rejected" | "completed" | "withdrawn") | null;
         };
         CreatorCampaignOffer: {
             /** Format: uuid */
@@ -5664,6 +7220,8 @@ export interface components {
             startsAt: string | null;
             endsAt: string | null;
             orgName: string;
+            /** @description Whether the organization behind the campaign is verified */
+            orgVerified: boolean;
             brand: {
                 /** Format: uuid */
                 id: string;
@@ -5679,6 +7237,17 @@ export interface components {
                 slug: string;
                 name: string;
                 verified: boolean;
+                /** @description The company's brand guidelines (do's, don'ts, approved and banned claims) every brief is read with; null when it wrote none */
+                guidelines: {
+                    /** @default [] */
+                    dos: string[];
+                    /** @default [] */
+                    donts: string[];
+                    /** @default [] */
+                    approvedClaims: string[];
+                    /** @default [] */
+                    bannedClaims: string[];
+                } | null;
             };
             /** @description What to make and say. Null when the business has not written a valid one */
             brief: {
@@ -5692,6 +7261,11 @@ export interface components {
                  */
                 requiredMentions: string[];
                 /**
+                 * @description Names that must be said out loud in the video, checked against what is heard in a draft
+                 * @default []
+                 */
+                spokenMentions: string[];
+                /**
                  * @description Hashtags every publication must carry
                  * @default []
                  */
@@ -5702,10 +7276,31 @@ export interface components {
                  */
                 prohibitedClaims: string[];
                 /**
-                 * @description Content angles creators can pick from, like "before and after" or "day in the life"
+                 * @description Content angles creators pick from when they send a draft or a clip, each with its own hooks, beats, examples and optionally its own rate. A plain string is an angle of that name and nothing more
                  * @default []
                  */
-                angles: string[];
+                angles: ({
+                    /** @description What a draft or clip names as its `angle`; fixed once clips carry it */
+                    id: string;
+                    name: string;
+                    /**
+                     * @description Approved opening lines creators can use
+                     * @default []
+                     */
+                    hooks: string[];
+                    /**
+                     * @description What the clip must show or say, in order
+                     * @default []
+                     */
+                    beats: string[];
+                    /**
+                     * @description Clips that show this angle done well
+                     * @default []
+                     */
+                    exampleUrls: string[];
+                    /** @description This angle's rate as a percent of what the clip would otherwise earn per 1,000 views: 120 pays a fifth more. Fixed once the campaign is published */
+                    cpmPercent?: number;
+                } | string)[];
                 /** @description How long a clip should be, like 15 to 45 seconds */
                 lengthGuidance?: string;
                 /** @description Shortest clip accepted, in seconds; drafts are checked against it */
@@ -5746,6 +7341,83 @@ export interface components {
             };
             /** @description What a creator earns. Program credentials and link templates are never included */
             terms: ({
+                /**
+                 * @description Who is handled how, as a waterfall of rules read top to bottom: by creator level, followers, country, verified audience and its share in a country, verified views, completed campaigns, approval rate, rating, platform or a creator's first clips, set whether they are let in, need drafts, have their views approved before they earn, how long earnings are held, their rate and their cap. Example: [{"when":{"maxLevel":"new"},"then":{"views":"review","autoViews":10000,"holdDays":14}},{"when":{"minLevel":"top"},"then":{"cpmPercent":150,"holdDays":0}}]
+                 * @default []
+                 */
+                controls: {
+                    /** @description A label for your own reading */
+                    name?: string;
+                    /**
+                     * @description Every condition given must hold; none given: everyone
+                     * @default {}
+                     */
+                    when: {
+                        /**
+                         * @description Creators at this level or above (new, rising, pro, top: computed by Click Ambassador from a creator's record)
+                         * @enum {string}
+                         */
+                        minLevel?: "new" | "rising" | "pro" | "top";
+                        /**
+                         * @description Creators at this level or below
+                         * @enum {string}
+                         */
+                        maxLevel?: "new" | "rising" | "pro" | "top";
+                        /** @description Followers of the creator's largest account (of the clip's account, for a clip) */
+                        minFollowers?: number;
+                        maxFollowers?: number;
+                        /** @description Whether the creator's audience figures were read from a platform's own analytics */
+                        verifiedAudience?: boolean;
+                        /** @description Creators whose profile country is one of these; a creator without a country never matches */
+                        countries?: string[];
+                        /** @description Creators whose profile country is none of these, or who gave none: [{when:{notCountries:["US","CA"]},then:{application:"reject"}}] refuses everyone outside the two */
+                        notCountries?: string[];
+                        /** @description With minAudiencePercent: creators with at least that share of their audience in this country. Only verified audience figures count; a creator without them never matches */
+                        audienceCountry?: string;
+                        /** @description The share for audienceCountry; 1 when absent */
+                        minAudiencePercent?: number;
+                        /** @description Verified views of all the creator's approved publications on Click Ambassador */
+                        minVerifiedViews?: number;
+                        /** @description Campaigns and orders the creator has completed */
+                        minCompleted?: number;
+                        /** @description Percent of the creator's reviewed publications that were approved; a creator with none reviewed never matches */
+                        minApprovalRate?: number;
+                        /** @description The creator's average rating from businesses; a creator without ratings never matches */
+                        minRating?: number;
+                        /** @description Clips on these platforms only; such a rule says nothing about applications */
+                        platforms?: ("tiktok" | "instagram" | "youtube" | "facebook" | "x")[];
+                        /** @description Only the creator's first N clips in this campaign (a trial period); such a rule says nothing about applications */
+                        firstClips?: number;
+                    };
+                    /** @description What the rule sets. A setting left out is taken from the next rule that matches and has it */
+                    then: {
+                        /**
+                         * @description What happens when such a creator joins or applies: in at once, held for a member to decide, or refused
+                         * @enum {string}
+                         */
+                        application?: "approve" | "review" | "reject";
+                        /**
+                         * @description Whether each of their clips needs an approved draft first, whatever `approval.content` says
+                         * @enum {string}
+                         */
+                        drafts?: "required" | "not_required";
+                        /**
+                         * @description `auto`: views earn as the platform reports them. `review`: a clip's views earn only once a member has approved them (publications.views.approve)
+                         * @enum {string}
+                         */
+                        views?: "auto" | "review";
+                        /** @description With `views: review`: this many views of a clip earn without approval; only what is beyond waits */
+                        autoViews?: number;
+                        /** @description Days their earnings wait before payout, instead of the campaign's holdDays */
+                        holdDays?: number;
+                        /** @description Their base rate as a percent of the campaign's: 150 pays one and a half times cpmCents */
+                        cpmPercent?: number;
+                        /** @description The most they can earn in the campaign, instead of the campaign's cap */
+                        maxPayoutPerCreatorCents?: number;
+                        /** @description The most clips they may submit in one UTC day, instead of the campaign's maxClipsPerDay */
+                        maxClipsPerDay?: number;
+                    };
+                }[];
                 /**
                  * @description Content approval before posting. Drafts go through creator.drafts.submit and drafts.approve / drafts.request_changes / drafts.reject
                  * @default {
@@ -5790,6 +7462,8 @@ export interface components {
                         belowCents: number;
                         /** @description What each charge adds, in cents */
                         amountCents: number;
+                        /** @description The most automatic top-ups may charge in one calendar month (UTC), in cents. Once reached nothing more is charged that month: the finance team is told once, and the campaign stops for lack of money as it would without top-ups, until funds are added by hand or the month turns. Absent: no ceiling */
+                        maxPerMonthCents?: number;
                     };
                 } | {
                     /** @constant */
@@ -5799,6 +7473,11 @@ export interface components {
                 maxSpendPerDayCents?: number;
                 /** @description The most the campaign may spend in one UTC week (Monday to Sunday), fees included, in cents; what is earned beyond it is credited in later weeks */
                 maxSpendPerWeekCents?: number;
+                /**
+                 * @description What happens when the budget is used up. `pause` (the default): the campaign waits as `budget_exhausted` and runs again when money is added. `end`: it is completed for good, and what is left of the budget after the holds is refunded
+                 * @enum {string}
+                 */
+                onBudgetExhausted?: "pause" | "end";
                 /** @description Required to publish. Cents paid per 1,000 verified views */
                 cpmCents: number;
                 /** @description A different rate from a view count upward, ascending by fromViews */
@@ -5814,6 +7493,11 @@ export interface components {
                 cpmCentsByCountry?: {
                     [key: string]: number;
                 };
+                /**
+                 * @description Which country cpmCentsByCountry reads. `profile` (the default): the country on the creator's profile. `audience`: the country most of the creator's viewers are in, where a connected account's own analytics say so (audience `verified`); a creator without verified audience figures is paid the platform or base rate, never a country rate on their own word
+                 * @enum {string}
+                 */
+                countryRateBasis?: "profile" | "audience";
                 /** @description The most of the budget, in percent, that publications on a platform may earn, like {"tiktok": 60, "youtube": 40}; platforms not listed have no limit of their own */
                 budgetShareByPlatform?: {
                     [key: string]: number;
@@ -5842,6 +7526,10 @@ export interface components {
                 keepUpDays?: number;
                 /** @description Views count for this many days after a clip is submitted; later views earn nothing. Absent: views count while the campaign runs */
                 viewWindowDays?: number;
+                /** @description The most clips one creator may submit in one UTC day; a submission beyond it is refused (422). Absent: no limit */
+                maxClipsPerDay?: number;
+                /** @description How many clips a week (Monday to Sunday, UTC) the campaign hopes for from each creator: active participants who are behind on Thursday are reminded once. A reminder only, never a penalty */
+                minClipsPerWeek?: number;
                 /**
                  * @description A publication earns nothing below this many views
                  * @default 0
@@ -5856,6 +7544,8 @@ export interface components {
                  * @default 0
                  */
                 publicationBonusCents: number;
+                /** @description Creator-to-creator referral: paid from this campaign's budget to the creator whose invite link another creator signed up through, when that invited creator gets a first clip verified here. Once per invited creator, held like any earning. Absent: no such bonus */
+                creatorReferralBonusCents?: number;
                 /**
                  * @description One-time bonuses when a publication reaches a view count, ascending by views
                  * @default []
@@ -5864,6 +7554,49 @@ export interface components {
                     views: number;
                     bonusCents: number;
                 }[];
+                /** @description Time-boxed raises of the rate. Views a clip gains inside a window earn the extra percent of its base rate (cpmCents, or its platform or country rate; tiers are not boosted), within maxPayoutPerPublicationCents. Views are counted when a clip is read from its platform (about every 6 hours), so the window's views are the growth from the last count before startsAt to the last count before endsAt; a clip first counted inside the window has all its views so far counted. Adding a boost to a running campaign (campaigns.terms.update) applies at once and tells the participants; keep past boosts in the list, removing one is a cut */
+                boosts?: {
+                    /** @description What creators are told, like "Double CPM weekend" */
+                    name: string;
+                    /** Format: date-time */
+                    startsAt: string;
+                    /** Format: date-time */
+                    endsAt: string;
+                    /** @description The rate during the boost as a percent of the clip's base rate: 200 pays double */
+                    cpmPercent: number;
+                }[];
+                /** @description Prize pools: when a calendar month (UTC) closes, or the campaign completes or is cancelled (then on the views up to that moment), the `top` verified clips by views gained in that month share `amountCents`. Paid once per pool and month, as held earnings like any other; when the budget cannot cover it, what is left of the budget is paid. The unspent budget of a campaign that ended is refunded only after its last pools are paid */
+                pools?: {
+                    name: string;
+                    /** @description Split equally between the winning clips' creators, paid from the budget; the platform fee is charged on top as on any earning */
+                    amountCents: number;
+                    /** @description How many clips win */
+                    top: number;
+                    /** @constant */
+                    metric: "views";
+                    /** @constant */
+                    period: "month";
+                }[];
+                /** @description Needs referralCampaignId. A creator's rate (cpmCents, or their platform or country rate; tiers are not raised) rises by `perPaidCustomer` percent for each paying customer they referred in the linked program, up to `maxPercent`: {perPaidCustomer: 25, maxPercent: 100} pays double from the fourth customer on. Paying customers are counted from the program's recorded commissions on payments (refunded or voided ones do not count). The higher rate applies to all of the creator's clips the next time their views are counted, to views already counted too; what was already earned is never taken back when a customer is refunded */
+                cpmBoost?: {
+                    /** @description Percent added to the creator's rate for each paying customer they brought in through the linked referral program */
+                    perPaidCustomer: number;
+                    /**
+                     * @description The most the rate can rise by, in percent
+                     * @default 100
+                     */
+                    maxPercent: number;
+                };
+                /** @description When what creators earned in this campaign becomes payable. Payouts themselves are one per creator across all their campaigns, on the creator's own schedule and minimum: this decides when this campaign's earnings join their available balance */
+                payout?: {
+                    /**
+                     * @description An earning whose hold has passed becomes payable on the schedule's next date (UTC): `weekly` every Monday, `biweekly` every second Monday, `monthly` the 1st. Absent: as soon as the hold has passed
+                     * @enum {string}
+                     */
+                    schedule?: "weekly" | "biweekly" | "monthly";
+                    /** @description A creator's earnings from this campaign become payable only once those past their hold add up to this much; when the campaign has ended they are released whatever the sum. Absent: no minimum */
+                    minimumCents?: number;
+                };
                 /**
                  * @description Days earnings wait before they can be paid out (0 to 365)
                  * @default 7
@@ -5886,12 +7619,80 @@ export interface components {
                     url: string | null;
                 };
             }) | null;
+            /** @description A change of terms that creators were given notice of: `terms` still shows what is in force, this what changes and when. Clips submitted before `effectiveAt` keep the current terms */
+            upcomingTerms?: {
+                /** Format: date-time */
+                effectiveAt: string;
+                changes: {
+                    [key: string]: {
+                        from: unknown;
+                        to: unknown;
+                    };
+                };
+            } | null;
             /** @description Cover, gallery, highlights, FAQ, application questions and perks */
             presentation: {
+                /**
+                 * @default {
+                 *       "order": [],
+                 *       "hidden": []
+                 *     }
+                 */
+                sections: {
+                    /**
+                     * @description Sections in the order the listing shows them; ones left out follow in the usual order
+                     * @default []
+                     */
+                    order: ("stats" | "about" | "gallery" | "clips" | "offer" | "pay" | "calculator" | "perks" | "brief" | "eligibility" | "questions" | "faq" | "dates")[];
+                    /**
+                     * @description Sections the listing leaves out. `pay`, `brief` and `eligibility` are always shown. `clips`: example clips, the campaign's most viewed verified clips of creators who agreed to be shown
+                     * @default []
+                     */
+                    hidden: ("stats" | "about" | "gallery" | "clips" | "offer" | "pay" | "calculator" | "perks" | "brief" | "eligibility" | "questions" | "faq" | "dates")[];
+                };
+                /**
+                 * @description The language the listing's own text is written in
+                 * @default en
+                 */
+                language: string;
+                /**
+                 * @description The listing's text in other languages, keyed by locale (`es`, `pt-BR`): `headline`, `summary`, `highlights`, `faq`, written by the business. The public listing picks one from the visitor's browser languages, the creator workspace from the creator's languages; nothing is translated by machine
+                 * @default {}
+                 */
+                translations: {
+                    [key: string]: {
+                        /** @description The listing's title, in place of the campaign name */
+                        headline?: string;
+                        /** @description In place of the campaign description */
+                        summary?: string;
+                        highlights?: string[];
+                        faq?: {
+                            question: string;
+                            answer: string;
+                        }[];
+                    };
+                };
                 /** Format: uri */
                 coverUrl?: string;
-                /** @default [] */
-                gallery: string[];
+                /**
+                 * @description Pictures and videos of the listing. Each is an image address, or {url, type, caption}: an address you host or the `url` assets.upload_url returned; a video is an uploaded file or a YouTube or TikTok link
+                 * @default []
+                 */
+                gallery: (string | {
+                    /** Format: uri */
+                    url: string;
+                    /**
+                     * @default image
+                     * @enum {string}
+                     */
+                    type: "image" | "video";
+                    caption?: string;
+                })[];
+                /**
+                 * @description Counts the listing shows, computed from records: creators (accepted creators), clips (verified publications), paid (paid out to creators). Each appears once it is above zero
+                 * @default []
+                 */
+                liveStats: ("creators" | "clips" | "paid")[];
                 /** @default [] */
                 highlights: string[];
                 /** @default [] */
@@ -5913,6 +7714,28 @@ export interface components {
                 /** @default [] */
                 perks: string[];
             };
+            /** @description Counts the business chose to show (`presentation.liveStats`): accepted creators, verified clips, cents paid out to creators. Each null when switched off or still zero */
+            stats?: {
+                creators: number | null;
+                clips: number | null;
+                paidCents: number | null;
+            };
+            /** @description The translation applied to `name`, `description`, `presentation.highlights` and `presentation.faq` (see the `locale` query parameter); null: as the business first wrote them */
+            locale: string | null;
+            /** @description The campaign's most viewed verified clips, only of creators who agreed to have their work shown; each with the range of what it earned. Empty when the listing hides its `clips` section */
+            exampleClips?: {
+                url: string;
+                platform: string;
+                views: number;
+                creator: {
+                    displayName: string;
+                    /** @description Null when the creator is not in the public directory */
+                    username: string | null;
+                    avatarUrl: string | null;
+                };
+                earnings: components["schemas"]["EarningsBand"];
+                currency: string;
+            }[];
             participation: components["schemas"]["CreatorParticipation"] | null;
             eligibilityCheck: {
                 eligible: boolean;
@@ -5920,6 +7743,13 @@ export interface components {
                 reasons: string[];
             } | null;
         };
+        /** @description The range what was earned falls in; the amount itself is never shown. Null when nothing was earned yet */
+        EarningsBand: {
+            /** @description Integer cents */
+            minCents: number;
+            /** @description Null: no upper end */
+            maxCents: number | null;
+        } | null;
         CreatorCampaignAsset: {
             /** Format: uuid */
             id: string;
@@ -5930,6 +7760,10 @@ export interface components {
             access: "downloadable" | "view_only" | "participants_only";
             usageNotes: string | null;
             canDownload: boolean;
+            /** @description The angle whose kit it belongs to; null: for every angle */
+            angleId: string | null;
+            /** @description The platform it is cut for; null: for any */
+            platform: string | null;
         };
         CreatorInvitationPreview: {
             /** @enum {string} */
@@ -5960,6 +7794,11 @@ export interface components {
                      */
                     requiredMentions: string[];
                     /**
+                     * @description Names that must be said out loud in the video, checked against what is heard in a draft
+                     * @default []
+                     */
+                    spokenMentions: string[];
+                    /**
                      * @description Hashtags every publication must carry
                      * @default []
                      */
@@ -5970,10 +7809,31 @@ export interface components {
                      */
                     prohibitedClaims: string[];
                     /**
-                     * @description Content angles creators can pick from, like "before and after" or "day in the life"
+                     * @description Content angles creators pick from when they send a draft or a clip, each with its own hooks, beats, examples and optionally its own rate. A plain string is an angle of that name and nothing more
                      * @default []
                      */
-                    angles: string[];
+                    angles: ({
+                        /** @description What a draft or clip names as its `angle`; fixed once clips carry it */
+                        id: string;
+                        name: string;
+                        /**
+                         * @description Approved opening lines creators can use
+                         * @default []
+                         */
+                        hooks: string[];
+                        /**
+                         * @description What the clip must show or say, in order
+                         * @default []
+                         */
+                        beats: string[];
+                        /**
+                         * @description Clips that show this angle done well
+                         * @default []
+                         */
+                        exampleUrls: string[];
+                        /** @description This angle's rate as a percent of what the clip would otherwise earn per 1,000 views: 120 pays a fifth more. Fixed once the campaign is published */
+                        cpmPercent?: number;
+                    } | string)[];
                     /** @description How long a clip should be, like 15 to 45 seconds */
                     lengthGuidance?: string;
                     /** @description Shortest clip accepted, in seconds; drafts are checked against it */
@@ -6015,7 +7875,7 @@ export interface components {
             /** Format: uuid */
             participationId: string;
             /** @enum {string} */
-            participationStatus: "invited" | "applied" | "pending_approval" | "approved" | "active" | "suspended" | "rejected" | "completed" | "withdrawn";
+            participationStatus: "invited" | "applied" | "pending_approval" | "waitlisted" | "approved" | "active" | "suspended" | "rejected" | "completed" | "withdrawn";
             /** Format: uuid */
             campaignId: string;
             campaignName: string;
@@ -6058,7 +7918,7 @@ export interface components {
             /** Format: uuid */
             participationId: string;
             /** @enum {string} */
-            participationStatus: "invited" | "applied" | "pending_approval" | "approved" | "active" | "suspended" | "rejected" | "completed" | "withdrawn";
+            participationStatus: "invited" | "applied" | "pending_approval" | "waitlisted" | "approved" | "active" | "suspended" | "rejected" | "completed" | "withdrawn";
             /** Format: uuid */
             campaignId: string;
             campaignName: string;
@@ -6128,6 +7988,8 @@ export interface components {
             creatorId: string;
             /** @enum {string} */
             platform: "tiktok" | "instagram" | "youtube" | "facebook" | "x";
+            angle: string | null;
+            hook: string | null;
             /** @enum {string} */
             status: "pending" | "changes_requested" | "approved" | "rejected";
             /** @description Every version sent with the answer it got, oldest first; the last is the current one */
@@ -6160,26 +8022,87 @@ export interface components {
                  */
                 by?: "review" | "deadline";
             }[];
-            /** @description The current version against the brief; fix what is not ok before the reviewer has to ask */
+            /** @description The current version against the brief: mentions (written or said), `spokenMentions` (must be said), hashtags, disclosure, prohibited claims (in the caption and in what is said, word for word, and by meaning where the organization saved an AI key), length and frame */
             checks: {
                 rule: string;
                 ok: boolean;
+                /** @enum {string} */
+                kind?: "mention" | "spoken" | "hashtag" | "disclosure" | "claim" | "length" | "frame";
+                /** @description The mention, hashtag, disclosure or claim the rule is about */
+                value?: string;
+                /** @description Whether it is written in the caption or hashtags */
+                caption?: boolean;
+                /** @description Whether it is said in the video; null when the video could not be heard (the draft is not a video file, or it has no sound) */
+                transcript?: boolean | null;
+                /** @description Where in the video it is said */
+                atSeconds?: number;
             }[];
+            /** @description What is said in the current version's video, heard by our own speech-to-text; `text` is empty when nobody speaks. Null when the draft is not a video file at a public https address (a page that plays it cannot be heard) */
+            transcript: {
+                language: string;
+                text: string;
+                segments: {
+                    start: number;
+                    end: number;
+                    text: string;
+                }[];
+            } | null;
             publicationId: string | null;
-            /** @description The published post compared with this draft (hashtags, length), where the platform lets the post be read; null until then. Not ok: the publication waits for a reviewer and earns nothing meanwhile */
+            /** @description The published post compared with this draft, once; null until then. `ok: false`: the publication waits for a reviewer and earns nothing meanwhile (fraud alert `draft_mismatch`) */
             postMatch: {
                 /** Format: date-time */
                 checkedAt: string;
-                ok: boolean;
+                /** @description False when a check failed, true when every check that ran passed, null when none could run */
+                ok: boolean | null;
                 problems: string[];
                 /**
-                 * @description The video itself, where the platform publishes pictures of it (YouTube): `match` when those pictures are moments of the approved draft, `differ` when they are not (a problem), `unread` when the draft is a link to a page and not a video file; absent where the platform gives no pictures
+                 * @description The `video` check in one word; `unread`: the draft is a link to a page and not a video file
                  * @enum {string}
                  */
                 frames?: "match" | "differ" | "unread";
+                /** @description Each comparison. `ok: null` with a `reason` means it could not run (`platform_does_not_expose_text`, `platform_does_not_expose_length`, `platform_does_not_expose_media`, `draft_is_not_a_video_file`, `draft_does_not_state_its_length`, `could_not_be_heard`, `no_speech`): never a pass. `video`: `stills_phash` compares the pictures a platform publishes of the video (YouTube) with the draft's frames, `frame_phash` the posted file itself (sandbox `videoUrl`). `audio`: `transcript` compares what is said, where the posted file can be heard */
+                checks?: {
+                    hashtags: {
+                        ok: boolean | null;
+                        reason?: string;
+                        similarity?: number;
+                        method?: string;
+                        threshold?: number;
+                        draftSeconds?: number;
+                        postSeconds?: number;
+                    };
+                    length: {
+                        ok: boolean | null;
+                        reason?: string;
+                        similarity?: number;
+                        method?: string;
+                        threshold?: number;
+                        draftSeconds?: number;
+                        postSeconds?: number;
+                    };
+                    video: {
+                        ok: boolean | null;
+                        reason?: string;
+                        similarity?: number;
+                        method?: string;
+                        threshold?: number;
+                        draftSeconds?: number;
+                        postSeconds?: number;
+                    };
+                    audio: {
+                        ok: boolean | null;
+                        reason?: string;
+                        similarity?: number;
+                        method?: string;
+                        threshold?: number;
+                        draftSeconds?: number;
+                        postSeconds?: number;
+                    };
+                };
             } | null;
             /** Format: date-time */
             submittedAt: string;
+            slaWarnedAt: string | null;
             decidedAt: string | null;
             /** Format: date-time */
             createdAt: string;
@@ -6226,8 +8149,15 @@ export interface components {
             angle: string | null;
             adCode: string | null;
             adCodeAt: string | null;
+            adCodeExpiresAt: string | null;
+            adCodeUsedAt: string | null;
+            adCodeRemindedAt: string | null;
+            hook: string | null;
+            approvedViews: number | null;
+            termsVersion: number | null;
             /** @description Set when this is the same video as an earlier publication: it then waits for the brand's review and earns nothing meanwhile */
             duplicateOfId: string | null;
+            topPerformerAt: string | null;
             campaignName: string;
             currency: string;
             /** @description What the business may do with the clip beyond the creator's own post (the campaign's `config.rights`); null when the campaign asks for nothing */
@@ -6641,6 +8571,8 @@ export interface components {
             startsAt: string | null;
             endsAt: string | null;
             orgName: string;
+            /** @description Whether the organization behind the campaign is verified */
+            orgVerified: boolean;
             brand: {
                 /** Format: uuid */
                 id: string;
@@ -6656,6 +8588,17 @@ export interface components {
                 slug: string;
                 name: string;
                 verified: boolean;
+                /** @description The company's brand guidelines (do's, don'ts, approved and banned claims) every brief is read with; null when it wrote none */
+                guidelines: {
+                    /** @default [] */
+                    dos: string[];
+                    /** @default [] */
+                    donts: string[];
+                    /** @default [] */
+                    approvedClaims: string[];
+                    /** @default [] */
+                    bannedClaims: string[];
+                } | null;
             };
             /** @description What to make and say. Null when the business has not written a valid one */
             brief: {
@@ -6669,6 +8612,11 @@ export interface components {
                  */
                 requiredMentions: string[];
                 /**
+                 * @description Names that must be said out loud in the video, checked against what is heard in a draft
+                 * @default []
+                 */
+                spokenMentions: string[];
+                /**
                  * @description Hashtags every publication must carry
                  * @default []
                  */
@@ -6679,10 +8627,31 @@ export interface components {
                  */
                 prohibitedClaims: string[];
                 /**
-                 * @description Content angles creators can pick from, like "before and after" or "day in the life"
+                 * @description Content angles creators pick from when they send a draft or a clip, each with its own hooks, beats, examples and optionally its own rate. A plain string is an angle of that name and nothing more
                  * @default []
                  */
-                angles: string[];
+                angles: ({
+                    /** @description What a draft or clip names as its `angle`; fixed once clips carry it */
+                    id: string;
+                    name: string;
+                    /**
+                     * @description Approved opening lines creators can use
+                     * @default []
+                     */
+                    hooks: string[];
+                    /**
+                     * @description What the clip must show or say, in order
+                     * @default []
+                     */
+                    beats: string[];
+                    /**
+                     * @description Clips that show this angle done well
+                     * @default []
+                     */
+                    exampleUrls: string[];
+                    /** @description This angle's rate as a percent of what the clip would otherwise earn per 1,000 views: 120 pays a fifth more. Fixed once the campaign is published */
+                    cpmPercent?: number;
+                } | string)[];
                 /** @description How long a clip should be, like 15 to 45 seconds */
                 lengthGuidance?: string;
                 /** @description Shortest clip accepted, in seconds; drafts are checked against it */
@@ -6723,6 +8692,83 @@ export interface components {
             };
             /** @description What a creator earns. Program credentials and link templates are never included */
             terms: ({
+                /**
+                 * @description Who is handled how, as a waterfall of rules read top to bottom: by creator level, followers, country, verified audience and its share in a country, verified views, completed campaigns, approval rate, rating, platform or a creator's first clips, set whether they are let in, need drafts, have their views approved before they earn, how long earnings are held, their rate and their cap. Example: [{"when":{"maxLevel":"new"},"then":{"views":"review","autoViews":10000,"holdDays":14}},{"when":{"minLevel":"top"},"then":{"cpmPercent":150,"holdDays":0}}]
+                 * @default []
+                 */
+                controls: {
+                    /** @description A label for your own reading */
+                    name?: string;
+                    /**
+                     * @description Every condition given must hold; none given: everyone
+                     * @default {}
+                     */
+                    when: {
+                        /**
+                         * @description Creators at this level or above (new, rising, pro, top: computed by Click Ambassador from a creator's record)
+                         * @enum {string}
+                         */
+                        minLevel?: "new" | "rising" | "pro" | "top";
+                        /**
+                         * @description Creators at this level or below
+                         * @enum {string}
+                         */
+                        maxLevel?: "new" | "rising" | "pro" | "top";
+                        /** @description Followers of the creator's largest account (of the clip's account, for a clip) */
+                        minFollowers?: number;
+                        maxFollowers?: number;
+                        /** @description Whether the creator's audience figures were read from a platform's own analytics */
+                        verifiedAudience?: boolean;
+                        /** @description Creators whose profile country is one of these; a creator without a country never matches */
+                        countries?: string[];
+                        /** @description Creators whose profile country is none of these, or who gave none: [{when:{notCountries:["US","CA"]},then:{application:"reject"}}] refuses everyone outside the two */
+                        notCountries?: string[];
+                        /** @description With minAudiencePercent: creators with at least that share of their audience in this country. Only verified audience figures count; a creator without them never matches */
+                        audienceCountry?: string;
+                        /** @description The share for audienceCountry; 1 when absent */
+                        minAudiencePercent?: number;
+                        /** @description Verified views of all the creator's approved publications on Click Ambassador */
+                        minVerifiedViews?: number;
+                        /** @description Campaigns and orders the creator has completed */
+                        minCompleted?: number;
+                        /** @description Percent of the creator's reviewed publications that were approved; a creator with none reviewed never matches */
+                        minApprovalRate?: number;
+                        /** @description The creator's average rating from businesses; a creator without ratings never matches */
+                        minRating?: number;
+                        /** @description Clips on these platforms only; such a rule says nothing about applications */
+                        platforms?: ("tiktok" | "instagram" | "youtube" | "facebook" | "x")[];
+                        /** @description Only the creator's first N clips in this campaign (a trial period); such a rule says nothing about applications */
+                        firstClips?: number;
+                    };
+                    /** @description What the rule sets. A setting left out is taken from the next rule that matches and has it */
+                    then: {
+                        /**
+                         * @description What happens when such a creator joins or applies: in at once, held for a member to decide, or refused
+                         * @enum {string}
+                         */
+                        application?: "approve" | "review" | "reject";
+                        /**
+                         * @description Whether each of their clips needs an approved draft first, whatever `approval.content` says
+                         * @enum {string}
+                         */
+                        drafts?: "required" | "not_required";
+                        /**
+                         * @description `auto`: views earn as the platform reports them. `review`: a clip's views earn only once a member has approved them (publications.views.approve)
+                         * @enum {string}
+                         */
+                        views?: "auto" | "review";
+                        /** @description With `views: review`: this many views of a clip earn without approval; only what is beyond waits */
+                        autoViews?: number;
+                        /** @description Days their earnings wait before payout, instead of the campaign's holdDays */
+                        holdDays?: number;
+                        /** @description Their base rate as a percent of the campaign's: 150 pays one and a half times cpmCents */
+                        cpmPercent?: number;
+                        /** @description The most they can earn in the campaign, instead of the campaign's cap */
+                        maxPayoutPerCreatorCents?: number;
+                        /** @description The most clips they may submit in one UTC day, instead of the campaign's maxClipsPerDay */
+                        maxClipsPerDay?: number;
+                    };
+                }[];
                 /**
                  * @description Content approval before posting. Drafts go through creator.drafts.submit and drafts.approve / drafts.request_changes / drafts.reject
                  * @default {
@@ -6767,6 +8813,8 @@ export interface components {
                         belowCents: number;
                         /** @description What each charge adds, in cents */
                         amountCents: number;
+                        /** @description The most automatic top-ups may charge in one calendar month (UTC), in cents. Once reached nothing more is charged that month: the finance team is told once, and the campaign stops for lack of money as it would without top-ups, until funds are added by hand or the month turns. Absent: no ceiling */
+                        maxPerMonthCents?: number;
                     };
                 } | {
                     /** @constant */
@@ -6776,6 +8824,11 @@ export interface components {
                 maxSpendPerDayCents?: number;
                 /** @description The most the campaign may spend in one UTC week (Monday to Sunday), fees included, in cents; what is earned beyond it is credited in later weeks */
                 maxSpendPerWeekCents?: number;
+                /**
+                 * @description What happens when the budget is used up. `pause` (the default): the campaign waits as `budget_exhausted` and runs again when money is added. `end`: it is completed for good, and what is left of the budget after the holds is refunded
+                 * @enum {string}
+                 */
+                onBudgetExhausted?: "pause" | "end";
                 /** @description Required to publish. Cents paid per 1,000 verified views */
                 cpmCents: number;
                 /** @description A different rate from a view count upward, ascending by fromViews */
@@ -6791,6 +8844,11 @@ export interface components {
                 cpmCentsByCountry?: {
                     [key: string]: number;
                 };
+                /**
+                 * @description Which country cpmCentsByCountry reads. `profile` (the default): the country on the creator's profile. `audience`: the country most of the creator's viewers are in, where a connected account's own analytics say so (audience `verified`); a creator without verified audience figures is paid the platform or base rate, never a country rate on their own word
+                 * @enum {string}
+                 */
+                countryRateBasis?: "profile" | "audience";
                 /** @description The most of the budget, in percent, that publications on a platform may earn, like {"tiktok": 60, "youtube": 40}; platforms not listed have no limit of their own */
                 budgetShareByPlatform?: {
                     [key: string]: number;
@@ -6819,6 +8877,10 @@ export interface components {
                 keepUpDays?: number;
                 /** @description Views count for this many days after a clip is submitted; later views earn nothing. Absent: views count while the campaign runs */
                 viewWindowDays?: number;
+                /** @description The most clips one creator may submit in one UTC day; a submission beyond it is refused (422). Absent: no limit */
+                maxClipsPerDay?: number;
+                /** @description How many clips a week (Monday to Sunday, UTC) the campaign hopes for from each creator: active participants who are behind on Thursday are reminded once. A reminder only, never a penalty */
+                minClipsPerWeek?: number;
                 /**
                  * @description A publication earns nothing below this many views
                  * @default 0
@@ -6833,6 +8895,8 @@ export interface components {
                  * @default 0
                  */
                 publicationBonusCents: number;
+                /** @description Creator-to-creator referral: paid from this campaign's budget to the creator whose invite link another creator signed up through, when that invited creator gets a first clip verified here. Once per invited creator, held like any earning. Absent: no such bonus */
+                creatorReferralBonusCents?: number;
                 /**
                  * @description One-time bonuses when a publication reaches a view count, ascending by views
                  * @default []
@@ -6841,6 +8905,49 @@ export interface components {
                     views: number;
                     bonusCents: number;
                 }[];
+                /** @description Time-boxed raises of the rate. Views a clip gains inside a window earn the extra percent of its base rate (cpmCents, or its platform or country rate; tiers are not boosted), within maxPayoutPerPublicationCents. Views are counted when a clip is read from its platform (about every 6 hours), so the window's views are the growth from the last count before startsAt to the last count before endsAt; a clip first counted inside the window has all its views so far counted. Adding a boost to a running campaign (campaigns.terms.update) applies at once and tells the participants; keep past boosts in the list, removing one is a cut */
+                boosts?: {
+                    /** @description What creators are told, like "Double CPM weekend" */
+                    name: string;
+                    /** Format: date-time */
+                    startsAt: string;
+                    /** Format: date-time */
+                    endsAt: string;
+                    /** @description The rate during the boost as a percent of the clip's base rate: 200 pays double */
+                    cpmPercent: number;
+                }[];
+                /** @description Prize pools: when a calendar month (UTC) closes, or the campaign completes or is cancelled (then on the views up to that moment), the `top` verified clips by views gained in that month share `amountCents`. Paid once per pool and month, as held earnings like any other; when the budget cannot cover it, what is left of the budget is paid. The unspent budget of a campaign that ended is refunded only after its last pools are paid */
+                pools?: {
+                    name: string;
+                    /** @description Split equally between the winning clips' creators, paid from the budget; the platform fee is charged on top as on any earning */
+                    amountCents: number;
+                    /** @description How many clips win */
+                    top: number;
+                    /** @constant */
+                    metric: "views";
+                    /** @constant */
+                    period: "month";
+                }[];
+                /** @description Needs referralCampaignId. A creator's rate (cpmCents, or their platform or country rate; tiers are not raised) rises by `perPaidCustomer` percent for each paying customer they referred in the linked program, up to `maxPercent`: {perPaidCustomer: 25, maxPercent: 100} pays double from the fourth customer on. Paying customers are counted from the program's recorded commissions on payments (refunded or voided ones do not count). The higher rate applies to all of the creator's clips the next time their views are counted, to views already counted too; what was already earned is never taken back when a customer is refunded */
+                cpmBoost?: {
+                    /** @description Percent added to the creator's rate for each paying customer they brought in through the linked referral program */
+                    perPaidCustomer: number;
+                    /**
+                     * @description The most the rate can rise by, in percent
+                     * @default 100
+                     */
+                    maxPercent: number;
+                };
+                /** @description When what creators earned in this campaign becomes payable. Payouts themselves are one per creator across all their campaigns, on the creator's own schedule and minimum: this decides when this campaign's earnings join their available balance */
+                payout?: {
+                    /**
+                     * @description An earning whose hold has passed becomes payable on the schedule's next date (UTC): `weekly` every Monday, `biweekly` every second Monday, `monthly` the 1st. Absent: as soon as the hold has passed
+                     * @enum {string}
+                     */
+                    schedule?: "weekly" | "biweekly" | "monthly";
+                    /** @description A creator's earnings from this campaign become payable only once those past their hold add up to this much; when the campaign has ended they are released whatever the sum. Absent: no minimum */
+                    minimumCents?: number;
+                };
                 /**
                  * @description Days earnings wait before they can be paid out (0 to 365)
                  * @default 7
@@ -6863,12 +8970,80 @@ export interface components {
                     url: string | null;
                 };
             }) | null;
+            /** @description A change of terms that creators were given notice of: `terms` still shows what is in force, this what changes and when. Clips submitted before `effectiveAt` keep the current terms */
+            upcomingTerms?: {
+                /** Format: date-time */
+                effectiveAt: string;
+                changes: {
+                    [key: string]: {
+                        from: unknown;
+                        to: unknown;
+                    };
+                };
+            } | null;
             /** @description Cover, gallery, highlights, FAQ, application questions and perks */
             presentation: {
+                /**
+                 * @default {
+                 *       "order": [],
+                 *       "hidden": []
+                 *     }
+                 */
+                sections: {
+                    /**
+                     * @description Sections in the order the listing shows them; ones left out follow in the usual order
+                     * @default []
+                     */
+                    order: ("stats" | "about" | "gallery" | "clips" | "offer" | "pay" | "calculator" | "perks" | "brief" | "eligibility" | "questions" | "faq" | "dates")[];
+                    /**
+                     * @description Sections the listing leaves out. `pay`, `brief` and `eligibility` are always shown. `clips`: example clips, the campaign's most viewed verified clips of creators who agreed to be shown
+                     * @default []
+                     */
+                    hidden: ("stats" | "about" | "gallery" | "clips" | "offer" | "pay" | "calculator" | "perks" | "brief" | "eligibility" | "questions" | "faq" | "dates")[];
+                };
+                /**
+                 * @description The language the listing's own text is written in
+                 * @default en
+                 */
+                language: string;
+                /**
+                 * @description The listing's text in other languages, keyed by locale (`es`, `pt-BR`): `headline`, `summary`, `highlights`, `faq`, written by the business. The public listing picks one from the visitor's browser languages, the creator workspace from the creator's languages; nothing is translated by machine
+                 * @default {}
+                 */
+                translations: {
+                    [key: string]: {
+                        /** @description The listing's title, in place of the campaign name */
+                        headline?: string;
+                        /** @description In place of the campaign description */
+                        summary?: string;
+                        highlights?: string[];
+                        faq?: {
+                            question: string;
+                            answer: string;
+                        }[];
+                    };
+                };
                 /** Format: uri */
                 coverUrl?: string;
-                /** @default [] */
-                gallery: string[];
+                /**
+                 * @description Pictures and videos of the listing. Each is an image address, or {url, type, caption}: an address you host or the `url` assets.upload_url returned; a video is an uploaded file or a YouTube or TikTok link
+                 * @default []
+                 */
+                gallery: (string | {
+                    /** Format: uri */
+                    url: string;
+                    /**
+                     * @default image
+                     * @enum {string}
+                     */
+                    type: "image" | "video";
+                    caption?: string;
+                })[];
+                /**
+                 * @description Counts the listing shows, computed from records: creators (accepted creators), clips (verified publications), paid (paid out to creators). Each appears once it is above zero
+                 * @default []
+                 */
+                liveStats: ("creators" | "clips" | "paid")[];
                 /** @default [] */
                 highlights: string[];
                 /** @default [] */
@@ -6890,6 +9065,28 @@ export interface components {
                 /** @default [] */
                 perks: string[];
             };
+            /** @description Counts the business chose to show (`presentation.liveStats`): accepted creators, verified clips, cents paid out to creators. Each null when switched off or still zero */
+            stats?: {
+                creators: number | null;
+                clips: number | null;
+                paidCents: number | null;
+            };
+            /** @description The translation applied to `name`, `description`, `presentation.highlights` and `presentation.faq` (see the `locale` query parameter); null: as the business first wrote them */
+            locale: string | null;
+            /** @description The campaign's most viewed verified clips, only of creators who agreed to have their work shown; each with the range of what it earned. Empty when the listing hides its `clips` section */
+            exampleClips?: {
+                url: string;
+                platform: string;
+                views: number;
+                creator: {
+                    displayName: string;
+                    /** @description Null when the creator is not in the public directory */
+                    username: string | null;
+                    avatarUrl: string | null;
+                };
+                earnings: components["schemas"]["EarningsBand"];
+                currency: string;
+            }[];
         };
         PublicCompany: {
             /** Format: uuid */
@@ -6910,7 +9107,161 @@ export interface components {
                 label: string;
                 url: string;
             }[];
+            /** @description The first of featuredCampaigns */
             featuredCampaign: components["schemas"]["PublicCampaignCard"] | null;
+            /** @description Campaigns the company pins to the top, in its order, while they are listed */
+            featuredCampaigns: components["schemas"]["PublicCampaignCard"][];
+            /** @description The page's sections in the company's order, hidden ones left out */
+            sections: ("campaigns" | "about" | "values" | "results" | "creators" | "gallery" | "faq" | "press" | "guidelines" | "contact")[];
+            /** @description The company's own words and media; a hidden section's content is empty */
+            page: {
+                /** @description Plain text. A blank line starts a paragraph; a line starting with `## ` is a heading */
+                about?: string;
+                /**
+                 * @description Why creators work with the company: none, or 3 to 6 cards
+                 * @default []
+                 */
+                values: {
+                    /** @enum {string} */
+                    icon: "dollar" | "bolt" | "clock" | "shield" | "heart" | "star" | "users" | "chart" | "message" | "globe";
+                    title: string;
+                    text: string;
+                }[];
+                /** @default [] */
+                faq: {
+                    question: string;
+                    answer: string;
+                }[];
+                /** @default [] */
+                gallery: {
+                    /**
+                     * @default image
+                     * @enum {string}
+                     */
+                    type: "image" | "video";
+                    /**
+                     * Format: uri
+                     * @description An address you host, or the `url` assets.upload_url returned. A video: an uploaded file, or a YouTube or TikTok link
+                     */
+                    url: string;
+                    caption?: string;
+                }[];
+                /**
+                 * @description "As seen on": where the company was written about
+                 * @default []
+                 */
+                press: {
+                    name: string;
+                    /** Format: uri */
+                    url: string;
+                    /** Format: uri */
+                    logoUrl?: string;
+                }[];
+                /** @default [] */
+                contact: {
+                    /** @description Like Email or Discord */
+                    label: string;
+                    /** @description An email address or a link */
+                    value: string;
+                }[];
+                /**
+                 * @description Brand guidelines, shown on the company page and linked from every campaign's brief
+                 * @default {
+                 *       "dos": [],
+                 *       "donts": [],
+                 *       "approvedClaims": [],
+                 *       "bannedClaims": []
+                 *     }
+                 */
+                guidelines: {
+                    /** @default [] */
+                    dos: string[];
+                    /** @default [] */
+                    donts: string[];
+                    /** @default [] */
+                    approvedClaims: string[];
+                    /** @default [] */
+                    bannedClaims: string[];
+                };
+                /**
+                 * Format: uri
+                 * @description A video in place of the cover: an uploaded MP4 (assets.upload_url), or a YouTube or TikTok link
+                 */
+                videoUrl?: string;
+                /** @description With the accent colour, shades the band behind the page header */
+                secondaryColor?: string;
+                /**
+                 * Format: uri
+                 * @description The logo shown to visitors whose device uses a dark theme
+                 */
+                logoDarkUrl?: string;
+                /** @description The point of the cover image that stays in view when it is cropped, in percent from the left and from the top */
+                coverFocus?: {
+                    x: number;
+                    y: number;
+                };
+                /**
+                 * Format: uri
+                 * @description A cover cropped for phones, shown in place of the cover on screens narrower than 640 px
+                 */
+                coverMobileUrl?: string;
+                /**
+                 * @default {
+                 *       "buttons": "rounded",
+                 *       "headings": "heavy"
+                 *     }
+                 */
+                theme: {
+                    /**
+                     * @description Corners of the page's buttons: rounded, pill or square
+                     * @default rounded
+                     * @enum {string}
+                     */
+                    buttons: "rounded" | "pill" | "square";
+                    /**
+                     * @description How the page's headings are set in the one font the site ships: heavy (extra bold), medium (semibold) or caps (capitals)
+                     * @default heavy
+                     * @enum {string}
+                     */
+                    headings: "heavy" | "medium" | "caps";
+                };
+                /**
+                 * @default {
+                 *       "noindex": false
+                 *     }
+                 */
+                seo: {
+                    title?: string;
+                    description?: string;
+                    /**
+                     * Format: uri
+                     * @description The picture a shared link shows; the cover otherwise
+                     */
+                    imageUrl?: string;
+                    /**
+                     * @description Asks search engines not to list the company page
+                     * @default false
+                     */
+                    noindex: boolean;
+                };
+            };
+            /** @description Creators with the most verified views in the company's campaigns who agreed to have their work shown (`showcaseClips` on their profile). Empty when the page hides the section */
+            topCreators: {
+                displayName: string;
+                /** @description Null when the creator is not in the public directory */
+                username: string | null;
+                avatarUrl: string | null;
+                verifiedViews: number;
+                earnings: components["schemas"]["EarningsBand"];
+                currency: string;
+                /** @description Their most viewed verified clips for this company */
+                clips: {
+                    url: string;
+                    platform: string;
+                    views: number;
+                }[];
+            }[];
+            trust: components["schemas"]["CompanyTrust"];
             reviews: components["schemas"]["PublicReview"][];
             brands: {
                 name: string;
@@ -6924,6 +9275,26 @@ export interface components {
                 page: number;
                 hasMore: boolean;
             };
+        };
+        /** @description Computed by Click Ambassador from its own records, never typed by the company. A figure is null while the company hides it or there are too few records behind it */
+        CompanyTrust: {
+            /** @description Paid out to creators, net of fees */
+            totalPaid: {
+                /** @description Integer cents */
+                cents: number;
+                currency: string;
+            } | null;
+            clipsVerified: number | null;
+            /** @description What the company's verified clips earned per 1,000 views, over all of them */
+            averageCpm: {
+                /** @description Integer cents */
+                cents: number;
+                currency: string;
+            } | null;
+            /** @description Median days from an earning being recorded to its payout completing */
+            medianPayoutDays: number | null;
+            /** @description Of drafts in campaigns that promise an answer within a time, the share a person answered within it */
+            draftsAnsweredInSlaPercent: number | null;
         };
         PublicReview: {
             /** Format: uuid */
@@ -7012,6 +9383,8 @@ export interface components {
                  * @constant
                  */
                 verified?: "youtube";
+                /** @description With `verified`: the day (YYYY-MM-DD) the figures were read; they are read again every week */
+                asOf?: string;
                 /**
                  * @description The largest age group
                  * @enum {string}
@@ -7470,6 +9843,8 @@ export interface operations {
                          * @default false
                          */
                         autoApprove?: boolean;
+                        /** @description The most creators the campaign holds at once (accepted or suspended). A creator who would get in while it is full is `waitlisted`, and the one waiting longest takes the next seat that frees; null or absent: no limit */
+                        maxActiveCreators?: number | null;
                     } & {
                         [key: string]: unknown;
                     };
@@ -7509,6 +9884,83 @@ export interface operations {
                     config?: {
                         [key: string]: unknown;
                     } | ({
+                        /**
+                         * @description Who is handled how, as a waterfall of rules read top to bottom: by creator level, followers, country, verified audience and its share in a country, verified views, completed campaigns, approval rate, rating, platform or a creator's first clips, set whether they are let in, need drafts, have their views approved before they earn, how long earnings are held, their rate and their cap. Example: [{"when":{"maxLevel":"new"},"then":{"views":"review","autoViews":10000,"holdDays":14}},{"when":{"minLevel":"top"},"then":{"cpmPercent":150,"holdDays":0}}]
+                         * @default []
+                         */
+                        controls?: {
+                            /** @description A label for your own reading */
+                            name?: string;
+                            /**
+                             * @description Every condition given must hold; none given: everyone
+                             * @default {}
+                             */
+                            when?: {
+                                /**
+                                 * @description Creators at this level or above (new, rising, pro, top: computed by Click Ambassador from a creator's record)
+                                 * @enum {string}
+                                 */
+                                minLevel?: "new" | "rising" | "pro" | "top";
+                                /**
+                                 * @description Creators at this level or below
+                                 * @enum {string}
+                                 */
+                                maxLevel?: "new" | "rising" | "pro" | "top";
+                                /** @description Followers of the creator's largest account (of the clip's account, for a clip) */
+                                minFollowers?: number;
+                                maxFollowers?: number;
+                                /** @description Whether the creator's audience figures were read from a platform's own analytics */
+                                verifiedAudience?: boolean;
+                                /** @description Creators whose profile country is one of these; a creator without a country never matches */
+                                countries?: string[];
+                                /** @description Creators whose profile country is none of these, or who gave none: [{when:{notCountries:["US","CA"]},then:{application:"reject"}}] refuses everyone outside the two */
+                                notCountries?: string[];
+                                /** @description With minAudiencePercent: creators with at least that share of their audience in this country. Only verified audience figures count; a creator without them never matches */
+                                audienceCountry?: string;
+                                /** @description The share for audienceCountry; 1 when absent */
+                                minAudiencePercent?: number;
+                                /** @description Verified views of all the creator's approved publications on Click Ambassador */
+                                minVerifiedViews?: number;
+                                /** @description Campaigns and orders the creator has completed */
+                                minCompleted?: number;
+                                /** @description Percent of the creator's reviewed publications that were approved; a creator with none reviewed never matches */
+                                minApprovalRate?: number;
+                                /** @description The creator's average rating from businesses; a creator without ratings never matches */
+                                minRating?: number;
+                                /** @description Clips on these platforms only; such a rule says nothing about applications */
+                                platforms?: ("tiktok" | "instagram" | "youtube" | "facebook" | "x")[];
+                                /** @description Only the creator's first N clips in this campaign (a trial period); such a rule says nothing about applications */
+                                firstClips?: number;
+                            };
+                            /** @description What the rule sets. A setting left out is taken from the next rule that matches and has it */
+                            then: {
+                                /**
+                                 * @description What happens when such a creator joins or applies: in at once, held for a member to decide, or refused
+                                 * @enum {string}
+                                 */
+                                application?: "approve" | "review" | "reject";
+                                /**
+                                 * @description Whether each of their clips needs an approved draft first, whatever `approval.content` says
+                                 * @enum {string}
+                                 */
+                                drafts?: "required" | "not_required";
+                                /**
+                                 * @description `auto`: views earn as the platform reports them. `review`: a clip's views earn only once a member has approved them (publications.views.approve)
+                                 * @enum {string}
+                                 */
+                                views?: "auto" | "review";
+                                /** @description With `views: review`: this many views of a clip earn without approval; only what is beyond waits */
+                                autoViews?: number;
+                                /** @description Days their earnings wait before payout, instead of the campaign's holdDays */
+                                holdDays?: number;
+                                /** @description Their base rate as a percent of the campaign's: 150 pays one and a half times cpmCents */
+                                cpmPercent?: number;
+                                /** @description The most they can earn in the campaign, instead of the campaign's cap */
+                                maxPayoutPerCreatorCents?: number;
+                                /** @description The most clips they may submit in one UTC day, instead of the campaign's maxClipsPerDay */
+                                maxClipsPerDay?: number;
+                            };
+                        }[];
                         /**
                          * @description Content approval before posting. Drafts go through creator.drafts.submit and drafts.approve / drafts.request_changes / drafts.reject
                          * @default {
@@ -7553,6 +10005,8 @@ export interface operations {
                                 belowCents: number;
                                 /** @description What each charge adds, in cents */
                                 amountCents: number;
+                                /** @description The most automatic top-ups may charge in one calendar month (UTC), in cents. Once reached nothing more is charged that month: the finance team is told once, and the campaign stops for lack of money as it would without top-ups, until funds are added by hand or the month turns. Absent: no ceiling */
+                                maxPerMonthCents?: number;
                             };
                         } | {
                             /** @constant */
@@ -7562,6 +10016,11 @@ export interface operations {
                         maxSpendPerDayCents?: number;
                         /** @description The most the campaign may spend in one UTC week (Monday to Sunday), fees included, in cents; what is earned beyond it is credited in later weeks */
                         maxSpendPerWeekCents?: number;
+                        /**
+                         * @description What happens when the budget is used up. `pause` (the default): the campaign waits as `budget_exhausted` and runs again when money is added. `end`: it is completed for good, and what is left of the budget after the holds is refunded
+                         * @enum {string}
+                         */
+                        onBudgetExhausted?: "pause" | "end";
                         /** @description Required to publish. Cents paid per 1,000 verified views */
                         cpmCents?: number;
                         /** @description A different rate from a view count upward, ascending by fromViews */
@@ -7577,6 +10036,11 @@ export interface operations {
                         cpmCentsByCountry?: {
                             [key: string]: number;
                         };
+                        /**
+                         * @description Which country cpmCentsByCountry reads. `profile` (the default): the country on the creator's profile. `audience`: the country most of the creator's viewers are in, where a connected account's own analytics say so (audience `verified`); a creator without verified audience figures is paid the platform or base rate, never a country rate on their own word
+                         * @enum {string}
+                         */
+                        countryRateBasis?: "profile" | "audience";
                         /** @description The most of the budget, in percent, that publications on a platform may earn, like {"tiktok": 60, "youtube": 40}; platforms not listed have no limit of their own */
                         budgetShareByPlatform?: {
                             [key: string]: number;
@@ -7605,6 +10069,10 @@ export interface operations {
                         keepUpDays?: number;
                         /** @description Views count for this many days after a clip is submitted; later views earn nothing. Absent: views count while the campaign runs */
                         viewWindowDays?: number;
+                        /** @description The most clips one creator may submit in one UTC day; a submission beyond it is refused (422). Absent: no limit */
+                        maxClipsPerDay?: number;
+                        /** @description How many clips a week (Monday to Sunday, UTC) the campaign hopes for from each creator: active participants who are behind on Thursday are reminded once. A reminder only, never a penalty */
+                        minClipsPerWeek?: number;
                         /**
                          * @description A publication earns nothing below this many views
                          * @default 0
@@ -7619,6 +10087,8 @@ export interface operations {
                          * @default 0
                          */
                         publicationBonusCents?: number;
+                        /** @description Creator-to-creator referral: paid from this campaign's budget to the creator whose invite link another creator signed up through, when that invited creator gets a first clip verified here. Once per invited creator, held like any earning. Absent: no such bonus */
+                        creatorReferralBonusCents?: number;
                         /**
                          * @description One-time bonuses when a publication reaches a view count, ascending by views
                          * @default []
@@ -7627,6 +10097,49 @@ export interface operations {
                             views: number;
                             bonusCents: number;
                         }[];
+                        /** @description Time-boxed raises of the rate. Views a clip gains inside a window earn the extra percent of its base rate (cpmCents, or its platform or country rate; tiers are not boosted), within maxPayoutPerPublicationCents. Views are counted when a clip is read from its platform (about every 6 hours), so the window's views are the growth from the last count before startsAt to the last count before endsAt; a clip first counted inside the window has all its views so far counted. Adding a boost to a running campaign (campaigns.terms.update) applies at once and tells the participants; keep past boosts in the list, removing one is a cut */
+                        boosts?: {
+                            /** @description What creators are told, like "Double CPM weekend" */
+                            name: string;
+                            /** Format: date-time */
+                            startsAt: string;
+                            /** Format: date-time */
+                            endsAt: string;
+                            /** @description The rate during the boost as a percent of the clip's base rate: 200 pays double */
+                            cpmPercent: number;
+                        }[];
+                        /** @description Prize pools: when a calendar month (UTC) closes, or the campaign completes or is cancelled (then on the views up to that moment), the `top` verified clips by views gained in that month share `amountCents`. Paid once per pool and month, as held earnings like any other; when the budget cannot cover it, what is left of the budget is paid. The unspent budget of a campaign that ended is refunded only after its last pools are paid */
+                        pools?: {
+                            name: string;
+                            /** @description Split equally between the winning clips' creators, paid from the budget; the platform fee is charged on top as on any earning */
+                            amountCents: number;
+                            /** @description How many clips win */
+                            top: number;
+                            /** @constant */
+                            metric: "views";
+                            /** @constant */
+                            period: "month";
+                        }[];
+                        /** @description Needs referralCampaignId. A creator's rate (cpmCents, or their platform or country rate; tiers are not raised) rises by `perPaidCustomer` percent for each paying customer they referred in the linked program, up to `maxPercent`: {perPaidCustomer: 25, maxPercent: 100} pays double from the fourth customer on. Paying customers are counted from the program's recorded commissions on payments (refunded or voided ones do not count). The higher rate applies to all of the creator's clips the next time their views are counted, to views already counted too; what was already earned is never taken back when a customer is refunded */
+                        cpmBoost?: {
+                            /** @description Percent added to the creator's rate for each paying customer they brought in through the linked referral program */
+                            perPaidCustomer: number;
+                            /**
+                             * @description The most the rate can rise by, in percent
+                             * @default 100
+                             */
+                            maxPercent?: number;
+                        };
+                        /** @description When what creators earned in this campaign becomes payable. Payouts themselves are one per creator across all their campaigns, on the creator's own schedule and minimum: this decides when this campaign's earnings join their available balance */
+                        payout?: {
+                            /**
+                             * @description An earning whose hold has passed becomes payable on the schedule's next date (UTC): `weekly` every Monday, `biweekly` every second Monday, `monthly` the 1st. Absent: as soon as the hold has passed
+                             * @enum {string}
+                             */
+                            schedule?: "weekly" | "biweekly" | "monthly";
+                            /** @description A creator's earnings from this campaign become payable only once those past their hold add up to this much; when the campaign has ended they are released whatever the sum. Absent: no minimum */
+                            minimumCents?: number;
+                        };
                         /**
                          * @description Days earnings wait before they can be paid out (0 to 365)
                          * @default 7
@@ -7635,6 +10148,61 @@ export interface operations {
                     } & {
                         [key: string]: unknown;
                     }) | ({
+                        /**
+                         * @description Who gets in, as a waterfall of rules read top to bottom, by creator level, followers, country, verified audience and its share in a country, verified views, completed campaigns, approval rate or rating. Example: [{"when":{"verifiedAudience":true,"audienceCountry":"US","minAudiencePercent":50,"minFollowers":1000},"then":{"application":"approve"}},{"when":{"notCountries":["US","CA"]},"then":{"application":"reject"}},{"then":{"application":"review"}}]
+                         * @default []
+                         */
+                        controls?: {
+                            /** @description A label for your own reading */
+                            name?: string;
+                            /**
+                             * @description Every condition given must hold; none given: everyone
+                             * @default {}
+                             */
+                            when?: {
+                                /**
+                                 * @description Creators at this level or above (new, rising, pro, top: computed by Click Ambassador from a creator's record)
+                                 * @enum {string}
+                                 */
+                                minLevel?: "new" | "rising" | "pro" | "top";
+                                /**
+                                 * @description Creators at this level or below
+                                 * @enum {string}
+                                 */
+                                maxLevel?: "new" | "rising" | "pro" | "top";
+                                /** @description Followers of the creator's largest account (of the clip's account, for a clip) */
+                                minFollowers?: number;
+                                maxFollowers?: number;
+                                /** @description Whether the creator's audience figures were read from a platform's own analytics */
+                                verifiedAudience?: boolean;
+                                /** @description Creators whose profile country is one of these; a creator without a country never matches */
+                                countries?: string[];
+                                /** @description Creators whose profile country is none of these, or who gave none: [{when:{notCountries:["US","CA"]},then:{application:"reject"}}] refuses everyone outside the two */
+                                notCountries?: string[];
+                                /** @description With minAudiencePercent: creators with at least that share of their audience in this country. Only verified audience figures count; a creator without them never matches */
+                                audienceCountry?: string;
+                                /** @description The share for audienceCountry; 1 when absent */
+                                minAudiencePercent?: number;
+                                /** @description Verified views of all the creator's approved publications on Click Ambassador */
+                                minVerifiedViews?: number;
+                                /** @description Campaigns and orders the creator has completed */
+                                minCompleted?: number;
+                                /** @description Percent of the creator's reviewed publications that were approved; a creator with none reviewed never matches */
+                                minApprovalRate?: number;
+                                /** @description The creator's average rating from businesses; a creator without ratings never matches */
+                                minRating?: number;
+                            };
+                            /** @description What the rule sets: `application`, and `holdDays` (days their commissions wait before payout where Click Ambassador pays them, instead of the campaign's holdDays; where the program pays creators itself, its own hold applies). Drafts, views and rates belong to clipping campaigns */
+                            then: {
+                                /**
+                                 * @description What happens when such a creator joins or applies: in at once, held for a member to decide, or refused
+                                 * @enum {string}
+                                 */
+                                application?: "approve" | "review" | "reject";
+                                /** @description Days their earnings wait before payout, instead of the campaign's holdDays */
+                                holdDays?: number;
+                            };
+                        }[];
                         /**
                          * Format: uri
                          * @description Required to publish. Where referral links send people
@@ -7701,6 +10269,8 @@ export interface operations {
                                 belowCents: number;
                                 /** @description What each charge adds, in cents */
                                 amountCents: number;
+                                /** @description The most automatic top-ups may charge in one calendar month (UTC), in cents. Once reached nothing more is charged that month: the finance team is told once, and the campaign stops for lack of money as it would without top-ups, until funds are added by hand or the month turns. Absent: no ceiling */
+                                maxPerMonthCents?: number;
                             };
                         } | {
                             /** @constant */
@@ -7711,6 +10281,11 @@ export interface operations {
                         /** @description The most the campaign may spend in one UTC week (Monday to Sunday), fees included, in cents; what is earned beyond it is credited in later weeks */
                         maxSpendPerWeekCents?: number;
                         /**
+                         * @description What happens when the budget is used up. `pause` (the default): the campaign waits as `budget_exhausted` and runs again when money is added. `end`: it is completed for good, and what is left of the budget after the holds is refunded
+                         * @enum {string}
+                         */
+                        onBudgetExhausted?: "pause" | "end";
+                        /**
                          * @description Days after a click during which a conversion counts
                          * @default 30
                          */
@@ -7720,6 +10295,16 @@ export interface operations {
                          * @default 30
                          */
                         holdDays?: number;
+                        /** @description When what creators earned in this campaign becomes payable. Payouts themselves are one per creator across all their campaigns, on the creator's own schedule and minimum: this decides when this campaign's earnings join their available balance */
+                        payout?: {
+                            /**
+                             * @description An earning whose hold has passed becomes payable on the schedule's next date (UTC): `weekly` every Monday, `biweekly` every second Monday, `monthly` the 1st. Absent: as soon as the hold has passed
+                             * @enum {string}
+                             */
+                            schedule?: "weekly" | "biweekly" | "monthly";
+                            /** @description A creator's earnings from this campaign become payable only once those past their hold add up to this much; when the campaign has ended they are released whatever the sum. Absent: no minimum */
+                            minimumCents?: number;
+                        };
                         /** @description Required to publish (name). What creators promote */
                         product?: {
                             name: string;
@@ -7767,6 +10352,11 @@ export interface operations {
                          */
                         requiredMentions?: string[];
                         /**
+                         * @description Names that must be said out loud in the video, checked against what is heard in a draft
+                         * @default []
+                         */
+                        spokenMentions?: string[];
+                        /**
                          * @description Hashtags every publication must carry
                          * @default []
                          */
@@ -7777,10 +10367,31 @@ export interface operations {
                          */
                         prohibitedClaims?: string[];
                         /**
-                         * @description Content angles creators can pick from, like "before and after" or "day in the life"
+                         * @description Content angles creators pick from when they send a draft or a clip, each with its own hooks, beats, examples and optionally its own rate. A plain string is an angle of that name and nothing more
                          * @default []
                          */
-                        angles?: string[];
+                        angles?: ({
+                            /** @description What a draft or clip names as its `angle`; fixed once clips carry it */
+                            id: string;
+                            name: string;
+                            /**
+                             * @description Approved opening lines creators can use
+                             * @default []
+                             */
+                            hooks?: string[];
+                            /**
+                             * @description What the clip must show or say, in order
+                             * @default []
+                             */
+                            beats?: string[];
+                            /**
+                             * @description Clips that show this angle done well
+                             * @default []
+                             */
+                            exampleUrls?: string[];
+                            /** @description This angle's rate as a percent of what the clip would otherwise earn per 1,000 views: 120 pays a fifth more. Fixed once the campaign is published */
+                            cpmPercent?: number;
+                        } | string)[];
                         /** @description How long a clip should be, like 15 to 45 seconds */
                         lengthGuidance?: string;
                         /** @description Shortest clip accepted, in seconds; drafts are checked against it */
@@ -7895,7 +10506,10 @@ export interface operations {
     };
     "campaigns.update": {
         parameters: {
-            query?: never;
+            query?: {
+                /** @description Validate and answer as the real call would, changing nothing. The response carries `X-Dry-Run: true` and status 200. */
+                dry_run?: components["parameters"]["DryRun"];
+            };
             header?: {
                 /** @description Any unique string. Repeating the call with the same key and input within 24 hours returns the first result (with `Idempotency-Replayed: true`) instead of acting again; the same key with a different input is a 409. */
                 "Idempotency-Key"?: components["parameters"]["IdempotencyKey"];
@@ -7962,6 +10576,8 @@ export interface operations {
                          * @default false
                          */
                         autoApprove?: boolean;
+                        /** @description The most creators the campaign holds at once (accepted or suspended). A creator who would get in while it is full is `waitlisted`, and the one waiting longest takes the next seat that frees; null or absent: no limit */
+                        maxActiveCreators?: number | null;
                     } & {
                         [key: string]: unknown;
                     };
@@ -8001,6 +10617,83 @@ export interface operations {
                     config?: {
                         [key: string]: unknown;
                     } | ({
+                        /**
+                         * @description Who is handled how, as a waterfall of rules read top to bottom: by creator level, followers, country, verified audience and its share in a country, verified views, completed campaigns, approval rate, rating, platform or a creator's first clips, set whether they are let in, need drafts, have their views approved before they earn, how long earnings are held, their rate and their cap. Example: [{"when":{"maxLevel":"new"},"then":{"views":"review","autoViews":10000,"holdDays":14}},{"when":{"minLevel":"top"},"then":{"cpmPercent":150,"holdDays":0}}]
+                         * @default []
+                         */
+                        controls?: {
+                            /** @description A label for your own reading */
+                            name?: string;
+                            /**
+                             * @description Every condition given must hold; none given: everyone
+                             * @default {}
+                             */
+                            when?: {
+                                /**
+                                 * @description Creators at this level or above (new, rising, pro, top: computed by Click Ambassador from a creator's record)
+                                 * @enum {string}
+                                 */
+                                minLevel?: "new" | "rising" | "pro" | "top";
+                                /**
+                                 * @description Creators at this level or below
+                                 * @enum {string}
+                                 */
+                                maxLevel?: "new" | "rising" | "pro" | "top";
+                                /** @description Followers of the creator's largest account (of the clip's account, for a clip) */
+                                minFollowers?: number;
+                                maxFollowers?: number;
+                                /** @description Whether the creator's audience figures were read from a platform's own analytics */
+                                verifiedAudience?: boolean;
+                                /** @description Creators whose profile country is one of these; a creator without a country never matches */
+                                countries?: string[];
+                                /** @description Creators whose profile country is none of these, or who gave none: [{when:{notCountries:["US","CA"]},then:{application:"reject"}}] refuses everyone outside the two */
+                                notCountries?: string[];
+                                /** @description With minAudiencePercent: creators with at least that share of their audience in this country. Only verified audience figures count; a creator without them never matches */
+                                audienceCountry?: string;
+                                /** @description The share for audienceCountry; 1 when absent */
+                                minAudiencePercent?: number;
+                                /** @description Verified views of all the creator's approved publications on Click Ambassador */
+                                minVerifiedViews?: number;
+                                /** @description Campaigns and orders the creator has completed */
+                                minCompleted?: number;
+                                /** @description Percent of the creator's reviewed publications that were approved; a creator with none reviewed never matches */
+                                minApprovalRate?: number;
+                                /** @description The creator's average rating from businesses; a creator without ratings never matches */
+                                minRating?: number;
+                                /** @description Clips on these platforms only; such a rule says nothing about applications */
+                                platforms?: ("tiktok" | "instagram" | "youtube" | "facebook" | "x")[];
+                                /** @description Only the creator's first N clips in this campaign (a trial period); such a rule says nothing about applications */
+                                firstClips?: number;
+                            };
+                            /** @description What the rule sets. A setting left out is taken from the next rule that matches and has it */
+                            then: {
+                                /**
+                                 * @description What happens when such a creator joins or applies: in at once, held for a member to decide, or refused
+                                 * @enum {string}
+                                 */
+                                application?: "approve" | "review" | "reject";
+                                /**
+                                 * @description Whether each of their clips needs an approved draft first, whatever `approval.content` says
+                                 * @enum {string}
+                                 */
+                                drafts?: "required" | "not_required";
+                                /**
+                                 * @description `auto`: views earn as the platform reports them. `review`: a clip's views earn only once a member has approved them (publications.views.approve)
+                                 * @enum {string}
+                                 */
+                                views?: "auto" | "review";
+                                /** @description With `views: review`: this many views of a clip earn without approval; only what is beyond waits */
+                                autoViews?: number;
+                                /** @description Days their earnings wait before payout, instead of the campaign's holdDays */
+                                holdDays?: number;
+                                /** @description Their base rate as a percent of the campaign's: 150 pays one and a half times cpmCents */
+                                cpmPercent?: number;
+                                /** @description The most they can earn in the campaign, instead of the campaign's cap */
+                                maxPayoutPerCreatorCents?: number;
+                                /** @description The most clips they may submit in one UTC day, instead of the campaign's maxClipsPerDay */
+                                maxClipsPerDay?: number;
+                            };
+                        }[];
                         /**
                          * @description Content approval before posting. Drafts go through creator.drafts.submit and drafts.approve / drafts.request_changes / drafts.reject
                          * @default {
@@ -8045,6 +10738,8 @@ export interface operations {
                                 belowCents: number;
                                 /** @description What each charge adds, in cents */
                                 amountCents: number;
+                                /** @description The most automatic top-ups may charge in one calendar month (UTC), in cents. Once reached nothing more is charged that month: the finance team is told once, and the campaign stops for lack of money as it would without top-ups, until funds are added by hand or the month turns. Absent: no ceiling */
+                                maxPerMonthCents?: number;
                             };
                         } | {
                             /** @constant */
@@ -8054,6 +10749,11 @@ export interface operations {
                         maxSpendPerDayCents?: number;
                         /** @description The most the campaign may spend in one UTC week (Monday to Sunday), fees included, in cents; what is earned beyond it is credited in later weeks */
                         maxSpendPerWeekCents?: number;
+                        /**
+                         * @description What happens when the budget is used up. `pause` (the default): the campaign waits as `budget_exhausted` and runs again when money is added. `end`: it is completed for good, and what is left of the budget after the holds is refunded
+                         * @enum {string}
+                         */
+                        onBudgetExhausted?: "pause" | "end";
                         /** @description Required to publish. Cents paid per 1,000 verified views */
                         cpmCents?: number;
                         /** @description A different rate from a view count upward, ascending by fromViews */
@@ -8069,6 +10769,11 @@ export interface operations {
                         cpmCentsByCountry?: {
                             [key: string]: number;
                         };
+                        /**
+                         * @description Which country cpmCentsByCountry reads. `profile` (the default): the country on the creator's profile. `audience`: the country most of the creator's viewers are in, where a connected account's own analytics say so (audience `verified`); a creator without verified audience figures is paid the platform or base rate, never a country rate on their own word
+                         * @enum {string}
+                         */
+                        countryRateBasis?: "profile" | "audience";
                         /** @description The most of the budget, in percent, that publications on a platform may earn, like {"tiktok": 60, "youtube": 40}; platforms not listed have no limit of their own */
                         budgetShareByPlatform?: {
                             [key: string]: number;
@@ -8097,6 +10802,10 @@ export interface operations {
                         keepUpDays?: number;
                         /** @description Views count for this many days after a clip is submitted; later views earn nothing. Absent: views count while the campaign runs */
                         viewWindowDays?: number;
+                        /** @description The most clips one creator may submit in one UTC day; a submission beyond it is refused (422). Absent: no limit */
+                        maxClipsPerDay?: number;
+                        /** @description How many clips a week (Monday to Sunday, UTC) the campaign hopes for from each creator: active participants who are behind on Thursday are reminded once. A reminder only, never a penalty */
+                        minClipsPerWeek?: number;
                         /**
                          * @description A publication earns nothing below this many views
                          * @default 0
@@ -8111,6 +10820,8 @@ export interface operations {
                          * @default 0
                          */
                         publicationBonusCents?: number;
+                        /** @description Creator-to-creator referral: paid from this campaign's budget to the creator whose invite link another creator signed up through, when that invited creator gets a first clip verified here. Once per invited creator, held like any earning. Absent: no such bonus */
+                        creatorReferralBonusCents?: number;
                         /**
                          * @description One-time bonuses when a publication reaches a view count, ascending by views
                          * @default []
@@ -8119,6 +10830,49 @@ export interface operations {
                             views: number;
                             bonusCents: number;
                         }[];
+                        /** @description Time-boxed raises of the rate. Views a clip gains inside a window earn the extra percent of its base rate (cpmCents, or its platform or country rate; tiers are not boosted), within maxPayoutPerPublicationCents. Views are counted when a clip is read from its platform (about every 6 hours), so the window's views are the growth from the last count before startsAt to the last count before endsAt; a clip first counted inside the window has all its views so far counted. Adding a boost to a running campaign (campaigns.terms.update) applies at once and tells the participants; keep past boosts in the list, removing one is a cut */
+                        boosts?: {
+                            /** @description What creators are told, like "Double CPM weekend" */
+                            name: string;
+                            /** Format: date-time */
+                            startsAt: string;
+                            /** Format: date-time */
+                            endsAt: string;
+                            /** @description The rate during the boost as a percent of the clip's base rate: 200 pays double */
+                            cpmPercent: number;
+                        }[];
+                        /** @description Prize pools: when a calendar month (UTC) closes, or the campaign completes or is cancelled (then on the views up to that moment), the `top` verified clips by views gained in that month share `amountCents`. Paid once per pool and month, as held earnings like any other; when the budget cannot cover it, what is left of the budget is paid. The unspent budget of a campaign that ended is refunded only after its last pools are paid */
+                        pools?: {
+                            name: string;
+                            /** @description Split equally between the winning clips' creators, paid from the budget; the platform fee is charged on top as on any earning */
+                            amountCents: number;
+                            /** @description How many clips win */
+                            top: number;
+                            /** @constant */
+                            metric: "views";
+                            /** @constant */
+                            period: "month";
+                        }[];
+                        /** @description Needs referralCampaignId. A creator's rate (cpmCents, or their platform or country rate; tiers are not raised) rises by `perPaidCustomer` percent for each paying customer they referred in the linked program, up to `maxPercent`: {perPaidCustomer: 25, maxPercent: 100} pays double from the fourth customer on. Paying customers are counted from the program's recorded commissions on payments (refunded or voided ones do not count). The higher rate applies to all of the creator's clips the next time their views are counted, to views already counted too; what was already earned is never taken back when a customer is refunded */
+                        cpmBoost?: {
+                            /** @description Percent added to the creator's rate for each paying customer they brought in through the linked referral program */
+                            perPaidCustomer: number;
+                            /**
+                             * @description The most the rate can rise by, in percent
+                             * @default 100
+                             */
+                            maxPercent?: number;
+                        };
+                        /** @description When what creators earned in this campaign becomes payable. Payouts themselves are one per creator across all their campaigns, on the creator's own schedule and minimum: this decides when this campaign's earnings join their available balance */
+                        payout?: {
+                            /**
+                             * @description An earning whose hold has passed becomes payable on the schedule's next date (UTC): `weekly` every Monday, `biweekly` every second Monday, `monthly` the 1st. Absent: as soon as the hold has passed
+                             * @enum {string}
+                             */
+                            schedule?: "weekly" | "biweekly" | "monthly";
+                            /** @description A creator's earnings from this campaign become payable only once those past their hold add up to this much; when the campaign has ended they are released whatever the sum. Absent: no minimum */
+                            minimumCents?: number;
+                        };
                         /**
                          * @description Days earnings wait before they can be paid out (0 to 365)
                          * @default 7
@@ -8127,6 +10881,61 @@ export interface operations {
                     } & {
                         [key: string]: unknown;
                     }) | ({
+                        /**
+                         * @description Who gets in, as a waterfall of rules read top to bottom, by creator level, followers, country, verified audience and its share in a country, verified views, completed campaigns, approval rate or rating. Example: [{"when":{"verifiedAudience":true,"audienceCountry":"US","minAudiencePercent":50,"minFollowers":1000},"then":{"application":"approve"}},{"when":{"notCountries":["US","CA"]},"then":{"application":"reject"}},{"then":{"application":"review"}}]
+                         * @default []
+                         */
+                        controls?: {
+                            /** @description A label for your own reading */
+                            name?: string;
+                            /**
+                             * @description Every condition given must hold; none given: everyone
+                             * @default {}
+                             */
+                            when?: {
+                                /**
+                                 * @description Creators at this level or above (new, rising, pro, top: computed by Click Ambassador from a creator's record)
+                                 * @enum {string}
+                                 */
+                                minLevel?: "new" | "rising" | "pro" | "top";
+                                /**
+                                 * @description Creators at this level or below
+                                 * @enum {string}
+                                 */
+                                maxLevel?: "new" | "rising" | "pro" | "top";
+                                /** @description Followers of the creator's largest account (of the clip's account, for a clip) */
+                                minFollowers?: number;
+                                maxFollowers?: number;
+                                /** @description Whether the creator's audience figures were read from a platform's own analytics */
+                                verifiedAudience?: boolean;
+                                /** @description Creators whose profile country is one of these; a creator without a country never matches */
+                                countries?: string[];
+                                /** @description Creators whose profile country is none of these, or who gave none: [{when:{notCountries:["US","CA"]},then:{application:"reject"}}] refuses everyone outside the two */
+                                notCountries?: string[];
+                                /** @description With minAudiencePercent: creators with at least that share of their audience in this country. Only verified audience figures count; a creator without them never matches */
+                                audienceCountry?: string;
+                                /** @description The share for audienceCountry; 1 when absent */
+                                minAudiencePercent?: number;
+                                /** @description Verified views of all the creator's approved publications on Click Ambassador */
+                                minVerifiedViews?: number;
+                                /** @description Campaigns and orders the creator has completed */
+                                minCompleted?: number;
+                                /** @description Percent of the creator's reviewed publications that were approved; a creator with none reviewed never matches */
+                                minApprovalRate?: number;
+                                /** @description The creator's average rating from businesses; a creator without ratings never matches */
+                                minRating?: number;
+                            };
+                            /** @description What the rule sets: `application`, and `holdDays` (days their commissions wait before payout where Click Ambassador pays them, instead of the campaign's holdDays; where the program pays creators itself, its own hold applies). Drafts, views and rates belong to clipping campaigns */
+                            then: {
+                                /**
+                                 * @description What happens when such a creator joins or applies: in at once, held for a member to decide, or refused
+                                 * @enum {string}
+                                 */
+                                application?: "approve" | "review" | "reject";
+                                /** @description Days their earnings wait before payout, instead of the campaign's holdDays */
+                                holdDays?: number;
+                            };
+                        }[];
                         /**
                          * Format: uri
                          * @description Required to publish. Where referral links send people
@@ -8193,6 +11002,8 @@ export interface operations {
                                 belowCents: number;
                                 /** @description What each charge adds, in cents */
                                 amountCents: number;
+                                /** @description The most automatic top-ups may charge in one calendar month (UTC), in cents. Once reached nothing more is charged that month: the finance team is told once, and the campaign stops for lack of money as it would without top-ups, until funds are added by hand or the month turns. Absent: no ceiling */
+                                maxPerMonthCents?: number;
                             };
                         } | {
                             /** @constant */
@@ -8203,6 +11014,11 @@ export interface operations {
                         /** @description The most the campaign may spend in one UTC week (Monday to Sunday), fees included, in cents; what is earned beyond it is credited in later weeks */
                         maxSpendPerWeekCents?: number;
                         /**
+                         * @description What happens when the budget is used up. `pause` (the default): the campaign waits as `budget_exhausted` and runs again when money is added. `end`: it is completed for good, and what is left of the budget after the holds is refunded
+                         * @enum {string}
+                         */
+                        onBudgetExhausted?: "pause" | "end";
+                        /**
                          * @description Days after a click during which a conversion counts
                          * @default 30
                          */
@@ -8212,6 +11028,16 @@ export interface operations {
                          * @default 30
                          */
                         holdDays?: number;
+                        /** @description When what creators earned in this campaign becomes payable. Payouts themselves are one per creator across all their campaigns, on the creator's own schedule and minimum: this decides when this campaign's earnings join their available balance */
+                        payout?: {
+                            /**
+                             * @description An earning whose hold has passed becomes payable on the schedule's next date (UTC): `weekly` every Monday, `biweekly` every second Monday, `monthly` the 1st. Absent: as soon as the hold has passed
+                             * @enum {string}
+                             */
+                            schedule?: "weekly" | "biweekly" | "monthly";
+                            /** @description A creator's earnings from this campaign become payable only once those past their hold add up to this much; when the campaign has ended they are released whatever the sum. Absent: no minimum */
+                            minimumCents?: number;
+                        };
                         /** @description Required to publish (name). What creators promote */
                         product?: {
                             name: string;
@@ -8259,6 +11085,11 @@ export interface operations {
                          */
                         requiredMentions?: string[];
                         /**
+                         * @description Names that must be said out loud in the video, checked against what is heard in a draft
+                         * @default []
+                         */
+                        spokenMentions?: string[];
+                        /**
                          * @description Hashtags every publication must carry
                          * @default []
                          */
@@ -8269,10 +11100,31 @@ export interface operations {
                          */
                         prohibitedClaims?: string[];
                         /**
-                         * @description Content angles creators can pick from, like "before and after" or "day in the life"
+                         * @description Content angles creators pick from when they send a draft or a clip, each with its own hooks, beats, examples and optionally its own rate. A plain string is an angle of that name and nothing more
                          * @default []
                          */
-                        angles?: string[];
+                        angles?: ({
+                            /** @description What a draft or clip names as its `angle`; fixed once clips carry it */
+                            id: string;
+                            name: string;
+                            /**
+                             * @description Approved opening lines creators can use
+                             * @default []
+                             */
+                            hooks?: string[];
+                            /**
+                             * @description What the clip must show or say, in order
+                             * @default []
+                             */
+                            beats?: string[];
+                            /**
+                             * @description Clips that show this angle done well
+                             * @default []
+                             */
+                            exampleUrls?: string[];
+                            /** @description This angle's rate as a percent of what the clip would otherwise earn per 1,000 views: 120 pays a fifth more. Fixed once the campaign is published */
+                            cpmPercent?: number;
+                        } | string)[];
                         /** @description How long a clip should be, like 15 to 45 seconds */
                         lengthGuidance?: string;
                         /** @description Shortest clip accepted, in seconds; drafts are checked against it */
@@ -8330,6 +11182,769 @@ export interface operations {
             default: components["responses"]["Error"];
         };
     };
+    "campaigns.diff": {
+        parameters: {
+            query?: {
+                /** @description Validate and answer as the real call would, changing nothing. The response carries `X-Dry-Run: true` and status 200. */
+                dry_run?: components["parameters"]["DryRun"];
+            };
+            header?: {
+                /** @description Any unique string. Repeating the call with the same key and input within 24 hours returns the first result (with `Idempotency-Replayed: true`) instead of acting again; the same key with a different input is a 409. */
+                "Idempotency-Key"?: components["parameters"]["IdempotencyKey"];
+            };
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: {
+            content: {
+                "application/json": {
+                    name?: string;
+                    description?: string | null;
+                    brandId?: string | null;
+                    /** @enum {string} */
+                    accessMode?: "public" | "application" | "invite_only";
+                    startsAt?: string | null;
+                    endsAt?: string | null;
+                    platforms?: ("tiktok" | "instagram" | "youtube" | "facebook" | "x")[];
+                    /** @description A category slug from public.categories.list, like `ecommerce`; other text is kept as written */
+                    industry?: string | null;
+                    /**
+                     * @description Who may join. Every field is optional; an empty object lets anyone in
+                     * @example {
+                     *       "countries": [
+                     *         "US",
+                     *         "CA"
+                     *       ],
+                     *       "minFollowers": 1000,
+                     *       "requireVerifiedAccount": true
+                     *     }
+                     */
+                    eligibility?: {
+                        /**
+                         * @description ISO 3166-1 alpha-2 codes creators must be in; empty means worldwide
+                         * @default []
+                         */
+                        countries?: string[];
+                        /**
+                         * @description Platforms a creator needs a connected account on; empty means the campaign's platforms
+                         * @default []
+                         */
+                        platforms?: ("tiktok" | "instagram" | "youtube" | "facebook" | "x")[];
+                        /** @description Followers needed on one connected account; 0, null or absent means no minimum */
+                        minFollowers?: number | null;
+                        /**
+                         * @description Category slugs from public.categories.list the creator must work in; empty means any
+                         * @default []
+                         */
+                        categories?: string[];
+                        /**
+                         * @description Only creators with a verified social account
+                         * @default false
+                         */
+                        requireVerifiedAccount?: boolean;
+                        /**
+                         * @description Public campaigns: hold joiners until a member approves them
+                         * @default false
+                         */
+                        requireApproval?: boolean;
+                        /**
+                         * @description Application campaigns: accept eligible applicants without review
+                         * @default false
+                         */
+                        autoApprove?: boolean;
+                        /** @description The most creators the campaign holds at once (accepted or suspended). A creator who would get in while it is full is `waitlisted`, and the one waiting longest takes the next seat that frees; null or absent: no limit */
+                        maxActiveCreators?: number | null;
+                    } & {
+                        [key: string]: unknown;
+                    };
+                    /**
+                     * @description Pay rules, by campaign type. Clipping: `cpmCents` is required to publish. Ambassador: `destinationUrl`, `conversionEvent`, `model` and `product.name` are; its `program` is set with campaigns.program.connect, not here. Amounts are integer cents, rates basis points (2000 = 20%)
+                     * @example {
+                     *       "cpmCents": 300,
+                     *       "minQualifyingViews": 1000,
+                     *       "maxPayoutPerPublicationCents": 50000,
+                     *       "maxPayoutPerCreatorCents": 200000,
+                     *       "publicationBonusCents": 500,
+                     *       "milestones": [
+                     *         {
+                     *           "views": 100000,
+                     *           "bonusCents": 2500
+                     *         }
+                     *       ],
+                     *       "holdDays": 7
+                     *     }
+                     * @example {
+                     *       "destinationUrl": "https://acme.example/signup",
+                     *       "conversionEvent": "purchase",
+                     *       "model": {
+                     *         "type": "percent",
+                     *         "rateBps": 2000
+                     *       },
+                     *       "attributionWindowDays": 30,
+                     *       "holdDays": 30,
+                     *       "product": {
+                     *         "name": "Acme Pro",
+                     *         "description": "Team plan",
+                     *         "targetAudience": "Small agencies",
+                     *         "url": "https://acme.example/pro"
+                     *       }
+                     *     }
+                     */
+                    config?: {
+                        [key: string]: unknown;
+                    } | ({
+                        /**
+                         * @description Who is handled how, as a waterfall of rules read top to bottom: by creator level, followers, country, verified audience and its share in a country, verified views, completed campaigns, approval rate, rating, platform or a creator's first clips, set whether they are let in, need drafts, have their views approved before they earn, how long earnings are held, their rate and their cap. Example: [{"when":{"maxLevel":"new"},"then":{"views":"review","autoViews":10000,"holdDays":14}},{"when":{"minLevel":"top"},"then":{"cpmPercent":150,"holdDays":0}}]
+                         * @default []
+                         */
+                        controls?: {
+                            /** @description A label for your own reading */
+                            name?: string;
+                            /**
+                             * @description Every condition given must hold; none given: everyone
+                             * @default {}
+                             */
+                            when?: {
+                                /**
+                                 * @description Creators at this level or above (new, rising, pro, top: computed by Click Ambassador from a creator's record)
+                                 * @enum {string}
+                                 */
+                                minLevel?: "new" | "rising" | "pro" | "top";
+                                /**
+                                 * @description Creators at this level or below
+                                 * @enum {string}
+                                 */
+                                maxLevel?: "new" | "rising" | "pro" | "top";
+                                /** @description Followers of the creator's largest account (of the clip's account, for a clip) */
+                                minFollowers?: number;
+                                maxFollowers?: number;
+                                /** @description Whether the creator's audience figures were read from a platform's own analytics */
+                                verifiedAudience?: boolean;
+                                /** @description Creators whose profile country is one of these; a creator without a country never matches */
+                                countries?: string[];
+                                /** @description Creators whose profile country is none of these, or who gave none: [{when:{notCountries:["US","CA"]},then:{application:"reject"}}] refuses everyone outside the two */
+                                notCountries?: string[];
+                                /** @description With minAudiencePercent: creators with at least that share of their audience in this country. Only verified audience figures count; a creator without them never matches */
+                                audienceCountry?: string;
+                                /** @description The share for audienceCountry; 1 when absent */
+                                minAudiencePercent?: number;
+                                /** @description Verified views of all the creator's approved publications on Click Ambassador */
+                                minVerifiedViews?: number;
+                                /** @description Campaigns and orders the creator has completed */
+                                minCompleted?: number;
+                                /** @description Percent of the creator's reviewed publications that were approved; a creator with none reviewed never matches */
+                                minApprovalRate?: number;
+                                /** @description The creator's average rating from businesses; a creator without ratings never matches */
+                                minRating?: number;
+                                /** @description Clips on these platforms only; such a rule says nothing about applications */
+                                platforms?: ("tiktok" | "instagram" | "youtube" | "facebook" | "x")[];
+                                /** @description Only the creator's first N clips in this campaign (a trial period); such a rule says nothing about applications */
+                                firstClips?: number;
+                            };
+                            /** @description What the rule sets. A setting left out is taken from the next rule that matches and has it */
+                            then: {
+                                /**
+                                 * @description What happens when such a creator joins or applies: in at once, held for a member to decide, or refused
+                                 * @enum {string}
+                                 */
+                                application?: "approve" | "review" | "reject";
+                                /**
+                                 * @description Whether each of their clips needs an approved draft first, whatever `approval.content` says
+                                 * @enum {string}
+                                 */
+                                drafts?: "required" | "not_required";
+                                /**
+                                 * @description `auto`: views earn as the platform reports them. `review`: a clip's views earn only once a member has approved them (publications.views.approve)
+                                 * @enum {string}
+                                 */
+                                views?: "auto" | "review";
+                                /** @description With `views: review`: this many views of a clip earn without approval; only what is beyond waits */
+                                autoViews?: number;
+                                /** @description Days their earnings wait before payout, instead of the campaign's holdDays */
+                                holdDays?: number;
+                                /** @description Their base rate as a percent of the campaign's: 150 pays one and a half times cpmCents */
+                                cpmPercent?: number;
+                                /** @description The most they can earn in the campaign, instead of the campaign's cap */
+                                maxPayoutPerCreatorCents?: number;
+                                /** @description The most clips they may submit in one UTC day, instead of the campaign's maxClipsPerDay */
+                                maxClipsPerDay?: number;
+                            };
+                        }[];
+                        /**
+                         * @description Content approval before posting. Drafts go through creator.drafts.submit and drafts.approve / drafts.request_changes / drafts.reject
+                         * @default {
+                         *       "content": "off",
+                         *       "maxRevisions": 2
+                         *     }
+                         */
+                        approval?: {
+                            /**
+                             * @description `off`: post, then review. `audition`: the application must carry a sample (a required link or file question). `first_post`: a creator's first publication needs an approved draft. `every_post`: every publication does
+                             * @default off
+                             * @enum {string}
+                             */
+                            content?: "off" | "audition" | "first_post" | "every_post";
+                            /**
+                             * @description How often changes can be requested on one draft before it must be approved or rejected
+                             * @default 2
+                             */
+                            maxRevisions?: number;
+                            /** @description Paid once to each creator, from the budget, when their first draft is approved (or, with `audition`, when their application is): pay for the sample itself, whatever the clip later earns */
+                            sampleFeeCents?: number;
+                            /** @description A draft unanswered this long is approved by itself, so creators are not left waiting; absent means it waits */
+                            slaHours?: number;
+                        };
+                        /**
+                         * @description How the budget is paid in. {mode:escrow} (default): the whole budget before publishing. {mode:rolling, minFloatCents}: publish once the float is paid in, then top up with campaigns.fund as it is spent; the campaign stops when the money runs out and resumes when more arrives; add autoTopUp {belowCents, amountCents} to charge the saved card by itself. {mode:postpaid}: nothing is paid in; the spend is invoiced each month, within the credit limit Click Ambassador has given the organization (organization.get shows it). Creators see the mode and the money available
+                         * @default {
+                         *       "mode": "escrow"
+                         *     }
+                         */
+                        funding?: {
+                            /** @constant */
+                            mode: "escrow";
+                        } | {
+                            /** @constant */
+                            mode: "rolling";
+                            /** @description What must be paid in before publishing, in cents; at least the most one publication can earn */
+                            minFloatCents: number;
+                            /** @description Charge the card saved at the first payment whenever the balance runs low, so the campaign never stops for lack of money. Needs one payment by card through campaigns.fund first */
+                            autoTopUp?: {
+                                /** @description Charge when less than this is left in the budget */
+                                belowCents: number;
+                                /** @description What each charge adds, in cents */
+                                amountCents: number;
+                                /** @description The most automatic top-ups may charge in one calendar month (UTC), in cents. Once reached nothing more is charged that month: the finance team is told once, and the campaign stops for lack of money as it would without top-ups, until funds are added by hand or the month turns. Absent: no ceiling */
+                                maxPerMonthCents?: number;
+                            };
+                        } | {
+                            /** @constant */
+                            mode: "postpaid";
+                        };
+                        /** @description The most the campaign may spend in one UTC day, fees included, in cents; what is earned beyond it is credited on later days */
+                        maxSpendPerDayCents?: number;
+                        /** @description The most the campaign may spend in one UTC week (Monday to Sunday), fees included, in cents; what is earned beyond it is credited in later weeks */
+                        maxSpendPerWeekCents?: number;
+                        /**
+                         * @description What happens when the budget is used up. `pause` (the default): the campaign waits as `budget_exhausted` and runs again when money is added. `end`: it is completed for good, and what is left of the budget after the holds is refunded
+                         * @enum {string}
+                         */
+                        onBudgetExhausted?: "pause" | "end";
+                        /** @description Required to publish. Cents paid per 1,000 verified views */
+                        cpmCents?: number;
+                        /** @description A different rate from a view count upward, ascending by fromViews */
+                        tiers?: {
+                            fromViews: number;
+                            cpmCents: number;
+                        }[];
+                        /** @description A different base rate for a platform, like {"tiktok": 300}; platforms not listed pay cpmCents. Tiers still apply above their view counts */
+                        cpmCentsByPlatform?: {
+                            [key: string]: number;
+                        };
+                        /** @description A different base rate by the creator's country (the country on their profile, not where the viewers are: platforms do not report that), like {"US": 500}. Wins over cpmCentsByPlatform */
+                        cpmCentsByCountry?: {
+                            [key: string]: number;
+                        };
+                        /**
+                         * @description Which country cpmCentsByCountry reads. `profile` (the default): the country on the creator's profile. `audience`: the country most of the creator's viewers are in, where a connected account's own analytics say so (audience `verified`); a creator without verified audience figures is paid the platform or base rate, never a country rate on their own word
+                         * @enum {string}
+                         */
+                        countryRateBasis?: "profile" | "audience";
+                        /** @description The most of the budget, in percent, that publications on a platform may earn, like {"tiktok": 60, "youtube": 40}; platforms not listed have no limit of their own */
+                        budgetShareByPlatform?: {
+                            [key: string]: number;
+                        };
+                        /**
+                         * Format: uuid
+                         * @description One of the organization's ambassador campaigns: creators who join this clipping campaign are entered in it too, so they earn per view and per referred customer. They get their referral link in that campaign
+                         */
+                        referralCampaignId?: string;
+                        /** @description What the business may do with the clips beyond the creator's own post. Creators see it before they join; joining accepts it. Absent: nothing beyond the post itself */
+                        rights?: {
+                            /**
+                             * @description The business may repost the clip on its own channels, crediting the creator
+                             * @default false
+                             */
+                            organicRepost?: boolean;
+                            /**
+                             * @description The business may run the clip as a paid ad. The creator is then asked for an ad code for each verified clip (a TikTok Spark Ads code, a Meta partnership ad code): creator.publications.ad_code.set
+                             * @default false
+                             */
+                            paidAds?: boolean;
+                            /** @description How long the rights last, counted from the day the clip is submitted; absent: for as long as the clip is online */
+                            durationDays?: number;
+                        };
+                        /** @description A clip must stay online this many days after it is submitted; one taken down sooner loses what it earned. Keep holdDays at least as long, so the earnings are still on hold then */
+                        keepUpDays?: number;
+                        /** @description Views count for this many days after a clip is submitted; later views earn nothing. Absent: views count while the campaign runs */
+                        viewWindowDays?: number;
+                        /** @description The most clips one creator may submit in one UTC day; a submission beyond it is refused (422). Absent: no limit */
+                        maxClipsPerDay?: number;
+                        /** @description How many clips a week (Monday to Sunday, UTC) the campaign hopes for from each creator: active participants who are behind on Thursday are reminded once. A reminder only, never a penalty */
+                        minClipsPerWeek?: number;
+                        /**
+                         * @description A publication earns nothing below this many views
+                         * @default 0
+                         */
+                        minQualifyingViews?: number;
+                        /** @description The most one publication can earn, in cents */
+                        maxPayoutPerPublicationCents?: number;
+                        /** @description The most one creator can earn in the campaign, in cents */
+                        maxPayoutPerCreatorCents?: number;
+                        /**
+                         * @description Flat bonus in cents for each approved publication
+                         * @default 0
+                         */
+                        publicationBonusCents?: number;
+                        /** @description Creator-to-creator referral: paid from this campaign's budget to the creator whose invite link another creator signed up through, when that invited creator gets a first clip verified here. Once per invited creator, held like any earning. Absent: no such bonus */
+                        creatorReferralBonusCents?: number;
+                        /**
+                         * @description One-time bonuses when a publication reaches a view count, ascending by views
+                         * @default []
+                         */
+                        milestones?: {
+                            views: number;
+                            bonusCents: number;
+                        }[];
+                        /** @description Time-boxed raises of the rate. Views a clip gains inside a window earn the extra percent of its base rate (cpmCents, or its platform or country rate; tiers are not boosted), within maxPayoutPerPublicationCents. Views are counted when a clip is read from its platform (about every 6 hours), so the window's views are the growth from the last count before startsAt to the last count before endsAt; a clip first counted inside the window has all its views so far counted. Adding a boost to a running campaign (campaigns.terms.update) applies at once and tells the participants; keep past boosts in the list, removing one is a cut */
+                        boosts?: {
+                            /** @description What creators are told, like "Double CPM weekend" */
+                            name: string;
+                            /** Format: date-time */
+                            startsAt: string;
+                            /** Format: date-time */
+                            endsAt: string;
+                            /** @description The rate during the boost as a percent of the clip's base rate: 200 pays double */
+                            cpmPercent: number;
+                        }[];
+                        /** @description Prize pools: when a calendar month (UTC) closes, or the campaign completes or is cancelled (then on the views up to that moment), the `top` verified clips by views gained in that month share `amountCents`. Paid once per pool and month, as held earnings like any other; when the budget cannot cover it, what is left of the budget is paid. The unspent budget of a campaign that ended is refunded only after its last pools are paid */
+                        pools?: {
+                            name: string;
+                            /** @description Split equally between the winning clips' creators, paid from the budget; the platform fee is charged on top as on any earning */
+                            amountCents: number;
+                            /** @description How many clips win */
+                            top: number;
+                            /** @constant */
+                            metric: "views";
+                            /** @constant */
+                            period: "month";
+                        }[];
+                        /** @description Needs referralCampaignId. A creator's rate (cpmCents, or their platform or country rate; tiers are not raised) rises by `perPaidCustomer` percent for each paying customer they referred in the linked program, up to `maxPercent`: {perPaidCustomer: 25, maxPercent: 100} pays double from the fourth customer on. Paying customers are counted from the program's recorded commissions on payments (refunded or voided ones do not count). The higher rate applies to all of the creator's clips the next time their views are counted, to views already counted too; what was already earned is never taken back when a customer is refunded */
+                        cpmBoost?: {
+                            /** @description Percent added to the creator's rate for each paying customer they brought in through the linked referral program */
+                            perPaidCustomer: number;
+                            /**
+                             * @description The most the rate can rise by, in percent
+                             * @default 100
+                             */
+                            maxPercent?: number;
+                        };
+                        /** @description When what creators earned in this campaign becomes payable. Payouts themselves are one per creator across all their campaigns, on the creator's own schedule and minimum: this decides when this campaign's earnings join their available balance */
+                        payout?: {
+                            /**
+                             * @description An earning whose hold has passed becomes payable on the schedule's next date (UTC): `weekly` every Monday, `biweekly` every second Monday, `monthly` the 1st. Absent: as soon as the hold has passed
+                             * @enum {string}
+                             */
+                            schedule?: "weekly" | "biweekly" | "monthly";
+                            /** @description A creator's earnings from this campaign become payable only once those past their hold add up to this much; when the campaign has ended they are released whatever the sum. Absent: no minimum */
+                            minimumCents?: number;
+                        };
+                        /**
+                         * @description Days earnings wait before they can be paid out (0 to 365)
+                         * @default 7
+                         */
+                        holdDays?: number;
+                    } & {
+                        [key: string]: unknown;
+                    }) | ({
+                        /**
+                         * @description Who gets in, as a waterfall of rules read top to bottom, by creator level, followers, country, verified audience and its share in a country, verified views, completed campaigns, approval rate or rating. Example: [{"when":{"verifiedAudience":true,"audienceCountry":"US","minAudiencePercent":50,"minFollowers":1000},"then":{"application":"approve"}},{"when":{"notCountries":["US","CA"]},"then":{"application":"reject"}},{"then":{"application":"review"}}]
+                         * @default []
+                         */
+                        controls?: {
+                            /** @description A label for your own reading */
+                            name?: string;
+                            /**
+                             * @description Every condition given must hold; none given: everyone
+                             * @default {}
+                             */
+                            when?: {
+                                /**
+                                 * @description Creators at this level or above (new, rising, pro, top: computed by Click Ambassador from a creator's record)
+                                 * @enum {string}
+                                 */
+                                minLevel?: "new" | "rising" | "pro" | "top";
+                                /**
+                                 * @description Creators at this level or below
+                                 * @enum {string}
+                                 */
+                                maxLevel?: "new" | "rising" | "pro" | "top";
+                                /** @description Followers of the creator's largest account (of the clip's account, for a clip) */
+                                minFollowers?: number;
+                                maxFollowers?: number;
+                                /** @description Whether the creator's audience figures were read from a platform's own analytics */
+                                verifiedAudience?: boolean;
+                                /** @description Creators whose profile country is one of these; a creator without a country never matches */
+                                countries?: string[];
+                                /** @description Creators whose profile country is none of these, or who gave none: [{when:{notCountries:["US","CA"]},then:{application:"reject"}}] refuses everyone outside the two */
+                                notCountries?: string[];
+                                /** @description With minAudiencePercent: creators with at least that share of their audience in this country. Only verified audience figures count; a creator without them never matches */
+                                audienceCountry?: string;
+                                /** @description The share for audienceCountry; 1 when absent */
+                                minAudiencePercent?: number;
+                                /** @description Verified views of all the creator's approved publications on Click Ambassador */
+                                minVerifiedViews?: number;
+                                /** @description Campaigns and orders the creator has completed */
+                                minCompleted?: number;
+                                /** @description Percent of the creator's reviewed publications that were approved; a creator with none reviewed never matches */
+                                minApprovalRate?: number;
+                                /** @description The creator's average rating from businesses; a creator without ratings never matches */
+                                minRating?: number;
+                            };
+                            /** @description What the rule sets: `application`, and `holdDays` (days their commissions wait before payout where Click Ambassador pays them, instead of the campaign's holdDays; where the program pays creators itself, its own hold applies). Drafts, views and rates belong to clipping campaigns */
+                            then: {
+                                /**
+                                 * @description What happens when such a creator joins or applies: in at once, held for a member to decide, or refused
+                                 * @enum {string}
+                                 */
+                                application?: "approve" | "review" | "reject";
+                                /** @description Days their earnings wait before payout, instead of the campaign's holdDays */
+                                holdDays?: number;
+                            };
+                        }[];
+                        /**
+                         * Format: uri
+                         * @description Required to publish. Where referral links send people
+                         */
+                        destinationUrl?: string;
+                        /** @description Required to publish. What counts as a conversion: purchase, signup, lead, subscription */
+                        conversionEvent?: string;
+                        /** @description Required to publish. What a creator earns per conversion. One of: {type:percent, rateBps} (2000 = 20% of the sale); {type:fixed, amountCents}; {type:recurring, rateBps, durationMonths?} (every billing period when absent); {type:tiered, tiers:[{fromConversions, amountCents}]} (starts at conversion 1); {type:lead, amountCents}; {type:hybrid, activityAmountCents, commission: percent or fixed} */
+                        model?: {
+                            /** @constant */
+                            type: "percent";
+                            rateBps: number;
+                        } | {
+                            /** @constant */
+                            type: "fixed";
+                            amountCents: number;
+                        } | {
+                            /** @constant */
+                            type: "recurring";
+                            rateBps: number;
+                            durationMonths?: number;
+                        } | {
+                            /** @constant */
+                            type: "tiered";
+                            tiers: {
+                                fromConversions: number;
+                                amountCents: number;
+                            }[];
+                        } | {
+                            /** @constant */
+                            type: "lead";
+                            amountCents: number;
+                        } | {
+                            /** @constant */
+                            type: "hybrid";
+                            activityAmountCents: number;
+                            commission: {
+                                /** @constant */
+                                type: "percent";
+                                rateBps: number;
+                            } | {
+                                /** @constant */
+                                type: "fixed";
+                                amountCents: number;
+                            };
+                        };
+                        /**
+                         * @description How the budget is paid in. {mode:escrow} (default): the whole budget before publishing. {mode:rolling, minFloatCents}: publish once the float is paid in, then top up with campaigns.fund as it is spent; the campaign stops when the money runs out and resumes when more arrives; add autoTopUp {belowCents, amountCents} to charge the saved card by itself. {mode:postpaid}: nothing is paid in; the spend is invoiced each month, within the credit limit Click Ambassador has given the organization (organization.get shows it). Creators see the mode and the money available
+                         * @default {
+                         *       "mode": "escrow"
+                         *     }
+                         */
+                        funding?: {
+                            /** @constant */
+                            mode: "escrow";
+                        } | {
+                            /** @constant */
+                            mode: "rolling";
+                            /** @description What must be paid in before publishing, in cents; at least the most one publication can earn */
+                            minFloatCents: number;
+                            /** @description Charge the card saved at the first payment whenever the balance runs low, so the campaign never stops for lack of money. Needs one payment by card through campaigns.fund first */
+                            autoTopUp?: {
+                                /** @description Charge when less than this is left in the budget */
+                                belowCents: number;
+                                /** @description What each charge adds, in cents */
+                                amountCents: number;
+                                /** @description The most automatic top-ups may charge in one calendar month (UTC), in cents. Once reached nothing more is charged that month: the finance team is told once, and the campaign stops for lack of money as it would without top-ups, until funds are added by hand or the month turns. Absent: no ceiling */
+                                maxPerMonthCents?: number;
+                            };
+                        } | {
+                            /** @constant */
+                            mode: "postpaid";
+                        };
+                        /** @description The most the campaign may spend in one UTC day, fees included, in cents; what is earned beyond it is credited on later days */
+                        maxSpendPerDayCents?: number;
+                        /** @description The most the campaign may spend in one UTC week (Monday to Sunday), fees included, in cents; what is earned beyond it is credited in later weeks */
+                        maxSpendPerWeekCents?: number;
+                        /**
+                         * @description What happens when the budget is used up. `pause` (the default): the campaign waits as `budget_exhausted` and runs again when money is added. `end`: it is completed for good, and what is left of the budget after the holds is refunded
+                         * @enum {string}
+                         */
+                        onBudgetExhausted?: "pause" | "end";
+                        /**
+                         * @description Days after a click during which a conversion counts
+                         * @default 30
+                         */
+                        attributionWindowDays?: number;
+                        /**
+                         * @description Days a commission waits before it can be paid out (0 to 365)
+                         * @default 30
+                         */
+                        holdDays?: number;
+                        /** @description When what creators earned in this campaign becomes payable. Payouts themselves are one per creator across all their campaigns, on the creator's own schedule and minimum: this decides when this campaign's earnings join their available balance */
+                        payout?: {
+                            /**
+                             * @description An earning whose hold has passed becomes payable on the schedule's next date (UTC): `weekly` every Monday, `biweekly` every second Monday, `monthly` the 1st. Absent: as soon as the hold has passed
+                             * @enum {string}
+                             */
+                            schedule?: "weekly" | "biweekly" | "monthly";
+                            /** @description A creator's earnings from this campaign become payable only once those past their hold add up to this much; when the campaign has ended they are released whatever the sum. Absent: no minimum */
+                            minimumCents?: number;
+                        };
+                        /** @description Required to publish (name). What creators promote */
+                        product?: {
+                            name: string;
+                            description?: string;
+                            targetAudience?: string;
+                            /** Format: uri */
+                            url?: string;
+                        };
+                    } & {
+                        [key: string]: unknown;
+                    });
+                    /**
+                     * @description The creative brief creators work from. Publishing needs `objective`
+                     * @example {
+                     *       "objective": "Show the product in daily use",
+                     *       "messaging": "Fast setup, no card needed",
+                     *       "hashtags": [
+                     *         "#acme"
+                     *       ],
+                     *       "angles": [
+                     *         "Before and after",
+                     *         "A day with it"
+                     *       ],
+                     *       "prohibitedClaims": [
+                     *         "Guaranteed results"
+                     *       ],
+                     *       "lengthGuidance": "15 to 45 seconds",
+                     *       "minSeconds": 15,
+                     *       "maxSeconds": 45,
+                     *       "aspectRatio": "9:16",
+                     *       "disclosure": "#ad",
+                     *       "exampleUrls": [
+                     *         "https://www.tiktok.com/@acme/video/1"
+                     *       ]
+                     *     }
+                     */
+                    brief?: {
+                        /** @description Required to publish. What the content should achieve */
+                        objective?: string;
+                        /** @description Key points to get across */
+                        messaging?: string;
+                        /**
+                         * @description Accounts or names every publication must mention
+                         * @default []
+                         */
+                        requiredMentions?: string[];
+                        /**
+                         * @description Names that must be said out loud in the video, checked against what is heard in a draft
+                         * @default []
+                         */
+                        spokenMentions?: string[];
+                        /**
+                         * @description Hashtags every publication must carry
+                         * @default []
+                         */
+                        hashtags?: string[];
+                        /**
+                         * @description Things creators must not say
+                         * @default []
+                         */
+                        prohibitedClaims?: string[];
+                        /**
+                         * @description Content angles creators pick from when they send a draft or a clip, each with its own hooks, beats, examples and optionally its own rate. A plain string is an angle of that name and nothing more
+                         * @default []
+                         */
+                        angles?: ({
+                            /** @description What a draft or clip names as its `angle`; fixed once clips carry it */
+                            id: string;
+                            name: string;
+                            /**
+                             * @description Approved opening lines creators can use
+                             * @default []
+                             */
+                            hooks?: string[];
+                            /**
+                             * @description What the clip must show or say, in order
+                             * @default []
+                             */
+                            beats?: string[];
+                            /**
+                             * @description Clips that show this angle done well
+                             * @default []
+                             */
+                            exampleUrls?: string[];
+                            /** @description This angle's rate as a percent of what the clip would otherwise earn per 1,000 views: 120 pays a fifth more. Fixed once the campaign is published */
+                            cpmPercent?: number;
+                        } | string)[];
+                        /** @description How long a clip should be, like 15 to 45 seconds */
+                        lengthGuidance?: string;
+                        /** @description Shortest clip accepted, in seconds; drafts are checked against it */
+                        minSeconds?: number;
+                        /** @description Longest clip accepted, in seconds; drafts are checked against it */
+                        maxSeconds?: number;
+                        /**
+                         * @description The frame a clip must have; drafts are checked against it
+                         * @enum {string}
+                         */
+                        aspectRatio?: "9:16" | "16:9" | "1:1" | "4:5";
+                        /** @description Captions, format, watermark and similar rules */
+                        editingRequirements?: string;
+                        /**
+                         * @description A note per platform, keyed by platform name
+                         * @default {}
+                         */
+                        platformNotes?: {
+                            [key: string]: string;
+                        };
+                        /** @description The ad disclosure creators must use, like #ad */
+                        disclosure?: string;
+                        /** @description How and when to post */
+                        publicationInstructions?: string;
+                        /**
+                         * @description Links to content that shows the style wanted
+                         * @default []
+                         */
+                        exampleUrls?: string[];
+                    } & {
+                        [key: string]: unknown;
+                    };
+                    currency?: string;
+                    /** @description Integer cents */
+                    budgetCents?: number;
+                    /** @description The whole listing, as campaigns.listing.update takes it */
+                    listing?: {
+                        /**
+                         * @default {
+                         *       "order": [],
+                         *       "hidden": []
+                         *     }
+                         */
+                        sections?: {
+                            /**
+                             * @description Sections in the order the listing shows them; ones left out follow in the usual order
+                             * @default []
+                             */
+                            order?: ("stats" | "about" | "gallery" | "clips" | "offer" | "pay" | "calculator" | "perks" | "brief" | "eligibility" | "questions" | "faq" | "dates")[];
+                            /**
+                             * @description Sections the listing leaves out. `pay`, `brief` and `eligibility` are always shown. `clips`: example clips, the campaign's most viewed verified clips of creators who agreed to be shown
+                             * @default []
+                             */
+                            hidden?: ("stats" | "about" | "gallery" | "clips" | "offer" | "pay" | "calculator" | "perks" | "brief" | "eligibility" | "questions" | "faq" | "dates")[];
+                        };
+                        /**
+                         * @description The language the listing's own text is written in
+                         * @default en
+                         */
+                        language?: string;
+                        /**
+                         * @description The listing's text in other languages, keyed by locale (`es`, `pt-BR`): `headline`, `summary`, `highlights`, `faq`, written by the business. The public listing picks one from the visitor's browser languages, the creator workspace from the creator's languages; nothing is translated by machine
+                         * @default {}
+                         */
+                        translations?: {
+                            [key: string]: {
+                                /** @description The listing's title, in place of the campaign name */
+                                headline?: string;
+                                /** @description In place of the campaign description */
+                                summary?: string;
+                                highlights?: string[];
+                                faq?: {
+                                    question: string;
+                                    answer: string;
+                                }[];
+                            };
+                        };
+                        /** Format: uri */
+                        coverUrl?: string;
+                        /**
+                         * @description Pictures and videos of the listing. Each is an image address, or {url, type, caption}: an address you host or the `url` assets.upload_url returned; a video is an uploaded file or a YouTube or TikTok link
+                         * @default []
+                         */
+                        gallery?: (string | {
+                            /** Format: uri */
+                            url: string;
+                            /**
+                             * @default image
+                             * @enum {string}
+                             */
+                            type?: "image" | "video";
+                            caption?: string;
+                        })[];
+                        /**
+                         * @description Counts the listing shows, computed from records: creators (accepted creators), clips (verified publications), paid (paid out to creators). Each appears once it is above zero
+                         * @default []
+                         */
+                        liveStats?: ("creators" | "clips" | "paid")[];
+                        /** @default [] */
+                        highlights?: string[];
+                        /** @default [] */
+                        faq?: {
+                            question: string;
+                            answer: string;
+                        }[];
+                        /** @default [] */
+                        questions?: {
+                            id: string;
+                            label: string;
+                            /** @enum {string} */
+                            type: "short_text" | "long_text" | "single_choice" | "link" | "file";
+                            /** @default [] */
+                            options?: string[];
+                            /** @default false */
+                            required?: boolean;
+                        }[];
+                        welcomeMessage?: string;
+                        /** @default [] */
+                        perks?: string[];
+                    };
+                };
+            };
+        };
+        responses: {
+            /** @description Success */
+            200: {
+                headers: {
+                    "RateLimit-Limit": components["headers"]["RateLimit-Limit"];
+                    "RateLimit-Remaining": components["headers"]["RateLimit-Remaining"];
+                    "RateLimit-Reset": components["headers"]["RateLimit-Reset"];
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        data: components["schemas"]["CampaignDiff"];
+                    };
+                };
+            };
+            429: components["responses"]["Error"];
+            default: components["responses"]["Error"];
+        };
+    };
     "campaigns.publish": {
         parameters: {
             query?: {
@@ -8367,7 +11982,10 @@ export interface operations {
     };
     "campaigns.pause": {
         parameters: {
-            query?: never;
+            query?: {
+                /** @description Validate and answer as the real call would, changing nothing. The response carries `X-Dry-Run: true` and status 200. */
+                dry_run?: components["parameters"]["DryRun"];
+            };
             header?: {
                 /** @description Any unique string. Repeating the call with the same key and input within 24 hours returns the first result (with `Idempotency-Replayed: true`) instead of acting again; the same key with a different input is a 409. */
                 "Idempotency-Key"?: components["parameters"]["IdempotencyKey"];
@@ -8531,9 +12149,363 @@ export interface operations {
             default: components["responses"]["Error"];
         };
     };
-    "campaigns.resume": {
+    "campaigns.terms.list": {
         parameters: {
             query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Success */
+            200: {
+                headers: {
+                    "RateLimit-Limit": components["headers"]["RateLimit-Limit"];
+                    "RateLimit-Remaining": components["headers"]["RateLimit-Remaining"];
+                    "RateLimit-Reset": components["headers"]["RateLimit-Reset"];
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        data: components["schemas"]["CampaignTermsVersion"][];
+                    };
+                };
+            };
+            429: components["responses"]["Error"];
+            default: components["responses"]["Error"];
+        };
+    };
+    "campaigns.terms.update": {
+        parameters: {
+            query?: {
+                /** @description Validate and answer as the real call would, changing nothing. The response carries `X-Dry-Run: true` and status 200. */
+                dry_run?: components["parameters"]["DryRun"];
+            };
+            header?: {
+                /** @description Any unique string. Repeating the call with the same key and input within 24 hours returns the first result (with `Idempotency-Replayed: true`) instead of acting again; the same key with a different input is a 409. */
+                "Idempotency-Key"?: components["parameters"]["IdempotencyKey"];
+            };
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": {
+                    /**
+                     * @description The terms to change
+                     * @example {
+                     *       "cpmCents": 100,
+                     *       "maxPayoutPerPublicationCents": 10000,
+                     *       "maxPayoutPerCreatorCents": 25000
+                     *     }
+                     */
+                    config: {
+                        /** @description Required to publish. Cents paid per 1,000 verified views */
+                        cpmCents?: number;
+                        /** @description A different base rate for a platform, like {"tiktok": 300}; platforms not listed pay cpmCents. Tiers still apply above their view counts */
+                        cpmCentsByPlatform?: {
+                            [key: string]: number;
+                        };
+                        /** @description A different base rate by the creator's country (the country on their profile, not where the viewers are: platforms do not report that), like {"US": 500}. Wins over cpmCentsByPlatform */
+                        cpmCentsByCountry?: {
+                            [key: string]: number;
+                        };
+                        /**
+                         * @description Which country cpmCentsByCountry reads. `profile` (the default): the country on the creator's profile. `audience`: the country most of the creator's viewers are in, where a connected account's own analytics say so (audience `verified`); a creator without verified audience figures is paid the platform or base rate, never a country rate on their own word
+                         * @enum {string}
+                         */
+                        countryRateBasis?: "profile" | "audience";
+                        /** @description A different rate from a view count upward, ascending by fromViews */
+                        tiers?: {
+                            fromViews: number;
+                            cpmCents: number;
+                        }[];
+                        /**
+                         * @description A publication earns nothing below this many views
+                         * @default 0
+                         */
+                        minQualifyingViews?: number;
+                        /**
+                         * @description Flat bonus in cents for each approved publication
+                         * @default 0
+                         */
+                        publicationBonusCents?: number;
+                        /** @description Creator-to-creator referral: paid from this campaign's budget to the creator whose invite link another creator signed up through, when that invited creator gets a first clip verified here. Once per invited creator, held like any earning. Absent: no such bonus */
+                        creatorReferralBonusCents?: number;
+                        /**
+                         * @description One-time bonuses when a publication reaches a view count, ascending by views
+                         * @default []
+                         */
+                        milestones?: {
+                            views: number;
+                            bonusCents: number;
+                        }[];
+                        /** @description The most one publication can earn, in cents */
+                        maxPayoutPerPublicationCents?: number;
+                        /** @description The most one creator can earn in the campaign, in cents */
+                        maxPayoutPerCreatorCents?: number;
+                        /** @description Views count for this many days after a clip is submitted; later views earn nothing. Absent: views count while the campaign runs */
+                        viewWindowDays?: number;
+                        /** @description A clip must stay online this many days after it is submitted; one taken down sooner loses what it earned. Keep holdDays at least as long, so the earnings are still on hold then */
+                        keepUpDays?: number;
+                        /**
+                         * @description Who is handled how, as a waterfall of rules read top to bottom: by creator level, followers, country, verified audience and its share in a country, verified views, completed campaigns, approval rate, rating, platform or a creator's first clips, set whether they are let in, need drafts, have their views approved before they earn, how long earnings are held, their rate and their cap. Example: [{"when":{"maxLevel":"new"},"then":{"views":"review","autoViews":10000,"holdDays":14}},{"when":{"minLevel":"top"},"then":{"cpmPercent":150,"holdDays":0}}]
+                         * @default []
+                         */
+                        controls?: {
+                            /** @description A label for your own reading */
+                            name?: string;
+                            /**
+                             * @description Every condition given must hold; none given: everyone
+                             * @default {}
+                             */
+                            when?: {
+                                /**
+                                 * @description Creators at this level or above (new, rising, pro, top: computed by Click Ambassador from a creator's record)
+                                 * @enum {string}
+                                 */
+                                minLevel?: "new" | "rising" | "pro" | "top";
+                                /**
+                                 * @description Creators at this level or below
+                                 * @enum {string}
+                                 */
+                                maxLevel?: "new" | "rising" | "pro" | "top";
+                                /** @description Followers of the creator's largest account (of the clip's account, for a clip) */
+                                minFollowers?: number;
+                                maxFollowers?: number;
+                                /** @description Whether the creator's audience figures were read from a platform's own analytics */
+                                verifiedAudience?: boolean;
+                                /** @description Creators whose profile country is one of these; a creator without a country never matches */
+                                countries?: string[];
+                                /** @description Creators whose profile country is none of these, or who gave none: [{when:{notCountries:["US","CA"]},then:{application:"reject"}}] refuses everyone outside the two */
+                                notCountries?: string[];
+                                /** @description With minAudiencePercent: creators with at least that share of their audience in this country. Only verified audience figures count; a creator without them never matches */
+                                audienceCountry?: string;
+                                /** @description The share for audienceCountry; 1 when absent */
+                                minAudiencePercent?: number;
+                                /** @description Verified views of all the creator's approved publications on Click Ambassador */
+                                minVerifiedViews?: number;
+                                /** @description Campaigns and orders the creator has completed */
+                                minCompleted?: number;
+                                /** @description Percent of the creator's reviewed publications that were approved; a creator with none reviewed never matches */
+                                minApprovalRate?: number;
+                                /** @description The creator's average rating from businesses; a creator without ratings never matches */
+                                minRating?: number;
+                                /** @description Clips on these platforms only; such a rule says nothing about applications */
+                                platforms?: ("tiktok" | "instagram" | "youtube" | "facebook" | "x")[];
+                                /** @description Only the creator's first N clips in this campaign (a trial period); such a rule says nothing about applications */
+                                firstClips?: number;
+                            };
+                            /** @description What the rule sets. A setting left out is taken from the next rule that matches and has it */
+                            then: {
+                                /**
+                                 * @description What happens when such a creator joins or applies: in at once, held for a member to decide, or refused
+                                 * @enum {string}
+                                 */
+                                application?: "approve" | "review" | "reject";
+                                /**
+                                 * @description Whether each of their clips needs an approved draft first, whatever `approval.content` says
+                                 * @enum {string}
+                                 */
+                                drafts?: "required" | "not_required";
+                                /**
+                                 * @description `auto`: views earn as the platform reports them. `review`: a clip's views earn only once a member has approved them (publications.views.approve)
+                                 * @enum {string}
+                                 */
+                                views?: "auto" | "review";
+                                /** @description With `views: review`: this many views of a clip earn without approval; only what is beyond waits */
+                                autoViews?: number;
+                                /** @description Days their earnings wait before payout, instead of the campaign's holdDays */
+                                holdDays?: number;
+                                /** @description Their base rate as a percent of the campaign's: 150 pays one and a half times cpmCents */
+                                cpmPercent?: number;
+                                /** @description The most they can earn in the campaign, instead of the campaign's cap */
+                                maxPayoutPerCreatorCents?: number;
+                                /** @description The most clips they may submit in one UTC day, instead of the campaign's maxClipsPerDay */
+                                maxClipsPerDay?: number;
+                            };
+                        }[];
+                        /** @description Time-boxed raises of the rate. Views a clip gains inside a window earn the extra percent of its base rate (cpmCents, or its platform or country rate; tiers are not boosted), within maxPayoutPerPublicationCents. Views are counted when a clip is read from its platform (about every 6 hours), so the window's views are the growth from the last count before startsAt to the last count before endsAt; a clip first counted inside the window has all its views so far counted. Adding a boost to a running campaign (campaigns.terms.update) applies at once and tells the participants; keep past boosts in the list, removing one is a cut */
+                        boosts?: {
+                            /** @description What creators are told, like "Double CPM weekend" */
+                            name: string;
+                            /** Format: date-time */
+                            startsAt: string;
+                            /** Format: date-time */
+                            endsAt: string;
+                            /** @description The rate during the boost as a percent of the clip's base rate: 200 pays double */
+                            cpmPercent: number;
+                        }[];
+                        /** @description Prize pools: when a calendar month (UTC) closes, or the campaign completes or is cancelled (then on the views up to that moment), the `top` verified clips by views gained in that month share `amountCents`. Paid once per pool and month, as held earnings like any other; when the budget cannot cover it, what is left of the budget is paid. The unspent budget of a campaign that ended is refunded only after its last pools are paid */
+                        pools?: {
+                            name: string;
+                            /** @description Split equally between the winning clips' creators, paid from the budget; the platform fee is charged on top as on any earning */
+                            amountCents: number;
+                            /** @description How many clips win */
+                            top: number;
+                            /** @constant */
+                            metric: "views";
+                            /** @constant */
+                            period: "month";
+                        }[];
+                        /** @description Needs referralCampaignId. A creator's rate (cpmCents, or their platform or country rate; tiers are not raised) rises by `perPaidCustomer` percent for each paying customer they referred in the linked program, up to `maxPercent`: {perPaidCustomer: 25, maxPercent: 100} pays double from the fourth customer on. Paying customers are counted from the program's recorded commissions on payments (refunded or voided ones do not count). The higher rate applies to all of the creator's clips the next time their views are counted, to views already counted too; what was already earned is never taken back when a customer is refunded */
+                        cpmBoost?: {
+                            /** @description Percent added to the creator's rate for each paying customer they brought in through the linked referral program */
+                            perPaidCustomer: number;
+                            /**
+                             * @description The most the rate can rise by, in percent
+                             * @default 100
+                             */
+                            maxPercent?: number;
+                        };
+                        /** @description When what creators earned in this campaign becomes payable. Payouts themselves are one per creator across all their campaigns, on the creator's own schedule and minimum: this decides when this campaign's earnings join their available balance */
+                        payout?: {
+                            /**
+                             * @description An earning whose hold has passed becomes payable on the schedule's next date (UTC): `weekly` every Monday, `biweekly` every second Monday, `monthly` the 1st. Absent: as soon as the hold has passed
+                             * @enum {string}
+                             */
+                            schedule?: "weekly" | "biweekly" | "monthly";
+                            /** @description A creator's earnings from this campaign become payable only once those past their hold add up to this much; when the campaign has ended they are released whatever the sum. Absent: no minimum */
+                            minimumCents?: number;
+                        };
+                    } & {
+                        [key: string]: unknown;
+                    };
+                    /** @description For a cut: days until it applies; 7 when absent */
+                    noticeDays?: number;
+                    /**
+                     * Format: date-time
+                     * @description For a cut: the moment it applies, instead of noticeDays; at least 3 days ahead
+                     */
+                    effectiveAt?: string;
+                };
+            };
+        };
+        responses: {
+            /** @description Success */
+            201: {
+                headers: {
+                    "RateLimit-Limit": components["headers"]["RateLimit-Limit"];
+                    "RateLimit-Remaining": components["headers"]["RateLimit-Remaining"];
+                    "RateLimit-Reset": components["headers"]["RateLimit-Reset"];
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        data: components["schemas"]["CampaignTermsVersion"];
+                    };
+                };
+            };
+            429: components["responses"]["Error"];
+            default: components["responses"]["Error"];
+        };
+    };
+    "campaigns.referral.link": {
+        parameters: {
+            query?: {
+                /** @description Validate and answer as the real call would, changing nothing. The response carries `X-Dry-Run: true` and status 200. */
+                dry_run?: components["parameters"]["DryRun"];
+            };
+            header?: {
+                /** @description Any unique string. Repeating the call with the same key and input within 24 hours returns the first result (with `Idempotency-Replayed: true`) instead of acting again; the same key with a different input is a 409. */
+                "Idempotency-Key"?: components["parameters"]["IdempotencyKey"];
+            };
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": {
+                    /**
+                     * Format: uuid
+                     * @description The ambassador campaign whose program the creators join
+                     */
+                    referralCampaignId: string;
+                };
+            };
+        };
+        responses: {
+            /** @description Success */
+            200: {
+                headers: {
+                    "RateLimit-Limit": components["headers"]["RateLimit-Limit"];
+                    "RateLimit-Remaining": components["headers"]["RateLimit-Remaining"];
+                    "RateLimit-Reset": components["headers"]["RateLimit-Reset"];
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        data: {
+                            /** Format: uuid */
+                            id: string;
+                            /** Format: uuid */
+                            orgId: string;
+                            brandId: string | null;
+                            /** @enum {string} */
+                            type: "clipping" | "ambassador";
+                            name: string;
+                            description: string | null;
+                            /** @enum {string} */
+                            status: "draft" | "pending_review" | "scheduled" | "active" | "paused" | "budget_exhausted" | "completed" | "cancelled" | "archived";
+                            sandbox: boolean;
+                            /** @enum {string} */
+                            accessMode: "public" | "application" | "invite_only";
+                            startsAt: string | null;
+                            endsAt: string | null;
+                            platforms: string[];
+                            industry: string | null;
+                            eligibility: {
+                                [key: string]: unknown;
+                            };
+                            /** @description Compensation and program settings. A connected program's credentials are reduced to their kind; secrets never leave the server */
+                            config: {
+                                [key: string]: unknown;
+                            };
+                            brief: {
+                                [key: string]: unknown;
+                            };
+                            presentation: {
+                                [key: string]: unknown;
+                            };
+                            currency: string;
+                            budgetCents: number;
+                            earnedCents: number;
+                            paidCents: number;
+                            moderationNote: string | null;
+                            /** @description Why a `paused` campaign is paused: `manual` (a member paused it), `moderation` (Click Ambassador did; `moderationNote` says why), `payment_failed` (an invoice of the organization is overdue). Null in every other status; a campaign out of money is `budget_exhausted`, not paused */
+                            pausedReason: ("manual" | "moderation" | "payment_failed") | null;
+                            /** @description The user who paused it; null when it was paused automatically */
+                            pausedBy: string | null;
+                            createdBy: string | null;
+                            publishedAt: string | null;
+                            termsVersion: number;
+                            /** Format: date-time */
+                            createdAt: string;
+                            /** @description Creators entered in the referral program by this call */
+                            entered: number;
+                            /** @description Active creators who were in the program already, or could not be entered (no longer a creator) */
+                            alreadyIn: number;
+                        };
+                    };
+                };
+            };
+            429: components["responses"]["Error"];
+            default: components["responses"]["Error"];
+        };
+    };
+    "campaigns.resume": {
+        parameters: {
+            query?: {
+                /** @description Validate and answer as the real call would, changing nothing. The response carries `X-Dry-Run: true` and status 200. */
+                dry_run?: components["parameters"]["DryRun"];
+            };
             header?: {
                 /** @description Any unique string. Repeating the call with the same key and input within 24 hours returns the first result (with `Idempotency-Replayed: true`) instead of acting again; the same key with a different input is a 409. */
                 "Idempotency-Key"?: components["parameters"]["IdempotencyKey"];
@@ -8565,7 +12537,10 @@ export interface operations {
     };
     "campaigns.complete": {
         parameters: {
-            query?: never;
+            query?: {
+                /** @description Validate and answer as the real call would, changing nothing. The response carries `X-Dry-Run: true` and status 200. */
+                dry_run?: components["parameters"]["DryRun"];
+            };
             header?: {
                 /** @description Any unique string. Repeating the call with the same key and input within 24 hours returns the first result (with `Idempotency-Replayed: true`) instead of acting again; the same key with a different input is a 409. */
                 "Idempotency-Key"?: components["parameters"]["IdempotencyKey"];
@@ -8597,7 +12572,10 @@ export interface operations {
     };
     "campaigns.cancel": {
         parameters: {
-            query?: never;
+            query?: {
+                /** @description Validate and answer as the real call would, changing nothing. The response carries `X-Dry-Run: true` and status 200. */
+                dry_run?: components["parameters"]["DryRun"];
+            };
             header?: {
                 /** @description Any unique string. Repeating the call with the same key and input within 24 hours returns the first result (with `Idempotency-Replayed: true`) instead of acting again; the same key with a different input is a 409. */
                 "Idempotency-Key"?: components["parameters"]["IdempotencyKey"];
@@ -8607,10 +12585,122 @@ export interface operations {
             };
             cookie?: never;
         };
-        requestBody?: never;
+        requestBody?: {
+            content: {
+                "application/json": {
+                    /**
+                     * @description Also send the unspent budget back now
+                     * @default false
+                     */
+                    refund?: boolean;
+                };
+            };
+        };
         responses: {
             /** @description Success */
             200: {
+                headers: {
+                    "RateLimit-Limit": components["headers"]["RateLimit-Limit"];
+                    "RateLimit-Remaining": components["headers"]["RateLimit-Remaining"];
+                    "RateLimit-Reset": components["headers"]["RateLimit-Reset"];
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        data: {
+                            /** Format: uuid */
+                            id: string;
+                            /** Format: uuid */
+                            orgId: string;
+                            brandId: string | null;
+                            /** @enum {string} */
+                            type: "clipping" | "ambassador";
+                            name: string;
+                            description: string | null;
+                            /** @enum {string} */
+                            status: "draft" | "pending_review" | "scheduled" | "active" | "paused" | "budget_exhausted" | "completed" | "cancelled" | "archived";
+                            sandbox: boolean;
+                            /** @enum {string} */
+                            accessMode: "public" | "application" | "invite_only";
+                            startsAt: string | null;
+                            endsAt: string | null;
+                            platforms: string[];
+                            industry: string | null;
+                            eligibility: {
+                                [key: string]: unknown;
+                            };
+                            /** @description Compensation and program settings. A connected program's credentials are reduced to their kind; secrets never leave the server */
+                            config: {
+                                [key: string]: unknown;
+                            };
+                            brief: {
+                                [key: string]: unknown;
+                            };
+                            presentation: {
+                                [key: string]: unknown;
+                            };
+                            currency: string;
+                            budgetCents: number;
+                            earnedCents: number;
+                            paidCents: number;
+                            moderationNote: string | null;
+                            /** @description Why a `paused` campaign is paused: `manual` (a member paused it), `moderation` (Click Ambassador did; `moderationNote` says why), `payment_failed` (an invoice of the organization is overdue). Null in every other status; a campaign out of money is `budget_exhausted`, not paused */
+                            pausedReason: ("manual" | "moderation" | "payment_failed") | null;
+                            /** @description The user who paused it; null when it was paused automatically */
+                            pausedBy: string | null;
+                            createdBy: string | null;
+                            publishedAt: string | null;
+                            termsVersion: number;
+                            /** Format: date-time */
+                            createdAt: string;
+                            /** @description Present when `refund` was true */
+                            refund?: {
+                                /** @description Sent back in this call (in a dry run: what would be) */
+                                refundedCents: number;
+                                /**
+                                 * @description `original_payment_method`: back to the cards or bank payments that funded it, newest first. `test_money`: a sandbox or development payment, nothing real moves. `none`: nothing was paid in (an invoiced campaign, or no payment)
+                                 * @enum {string}
+                                 */
+                                route: "original_payment_method" | "test_money" | "none";
+                                /** @description Still set aside for earnings recorded and not yet paid; not refunded */
+                                reservedCents: number;
+                                /** @description The campaign is cancelled but the refund could not be sent now; it is retried by itself */
+                                error?: string;
+                            };
+                        };
+                    };
+                };
+            };
+            429: components["responses"]["Error"];
+            default: components["responses"]["Error"];
+        };
+    };
+    "campaigns.clone": {
+        parameters: {
+            query?: {
+                /** @description Validate and answer as the real call would, changing nothing. The response carries `X-Dry-Run: true` and status 200. */
+                dry_run?: components["parameters"]["DryRun"];
+            };
+            header?: {
+                /** @description Any unique string. Repeating the call with the same key and input within 24 hours returns the first result (with `Idempotency-Replayed: true`) instead of acting again; the same key with a different input is a 409. */
+                "Idempotency-Key"?: components["parameters"]["IdempotencyKey"];
+            };
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: {
+            content: {
+                "application/json": {
+                    /** @description The copy's name; `Copy of <name>` when absent */
+                    name?: string;
+                };
+            };
+        };
+        responses: {
+            /** @description Success */
+            201: {
                 headers: {
                     "RateLimit-Limit": components["headers"]["RateLimit-Limit"];
                     "RateLimit-Remaining": components["headers"]["RateLimit-Remaining"];
@@ -8629,7 +12719,10 @@ export interface operations {
     };
     "campaigns.archive": {
         parameters: {
-            query?: never;
+            query?: {
+                /** @description Validate and answer as the real call would, changing nothing. The response carries `X-Dry-Run: true` and status 200. */
+                dry_run?: components["parameters"]["DryRun"];
+            };
             header?: {
                 /** @description Any unique string. Repeating the call with the same key and input within 24 hours returns the first result (with `Idempotency-Replayed: true`) instead of acting again; the same key with a different input is a 409. */
                 "Idempotency-Key"?: components["parameters"]["IdempotencyKey"];
@@ -8690,7 +12783,10 @@ export interface operations {
     };
     "campaigns.listing.update": {
         parameters: {
-            query?: never;
+            query?: {
+                /** @description Validate and answer as the real call would, changing nothing. The response carries `X-Dry-Run: true` and status 200. */
+                dry_run?: components["parameters"]["DryRun"];
+            };
             header?: {
                 /** @description Any unique string. Repeating the call with the same key and input within 24 hours returns the first result (with `Idempotency-Replayed: true`) instead of acting again; the same key with a different input is a 409. */
                 "Idempotency-Key"?: components["parameters"]["IdempotencyKey"];
@@ -8703,10 +12799,67 @@ export interface operations {
         requestBody?: {
             content: {
                 "application/json": {
+                    /**
+                     * @default {
+                     *       "order": [],
+                     *       "hidden": []
+                     *     }
+                     */
+                    sections?: {
+                        /**
+                         * @description Sections in the order the listing shows them; ones left out follow in the usual order
+                         * @default []
+                         */
+                        order?: ("stats" | "about" | "gallery" | "clips" | "offer" | "pay" | "calculator" | "perks" | "brief" | "eligibility" | "questions" | "faq" | "dates")[];
+                        /**
+                         * @description Sections the listing leaves out. `pay`, `brief` and `eligibility` are always shown. `clips`: example clips, the campaign's most viewed verified clips of creators who agreed to be shown
+                         * @default []
+                         */
+                        hidden?: ("stats" | "about" | "gallery" | "clips" | "offer" | "pay" | "calculator" | "perks" | "brief" | "eligibility" | "questions" | "faq" | "dates")[];
+                    };
+                    /**
+                     * @description The language the listing's own text is written in
+                     * @default en
+                     */
+                    language?: string;
+                    /**
+                     * @description The listing's text in other languages, keyed by locale (`es`, `pt-BR`): `headline`, `summary`, `highlights`, `faq`, written by the business. The public listing picks one from the visitor's browser languages, the creator workspace from the creator's languages; nothing is translated by machine
+                     * @default {}
+                     */
+                    translations?: {
+                        [key: string]: {
+                            /** @description The listing's title, in place of the campaign name */
+                            headline?: string;
+                            /** @description In place of the campaign description */
+                            summary?: string;
+                            highlights?: string[];
+                            faq?: {
+                                question: string;
+                                answer: string;
+                            }[];
+                        };
+                    };
                     /** Format: uri */
                     coverUrl?: string;
-                    /** @default [] */
-                    gallery?: string[];
+                    /**
+                     * @description Pictures and videos of the listing. Each is an image address, or {url, type, caption}: an address you host or the `url` assets.upload_url returned; a video is an uploaded file or a YouTube or TikTok link
+                     * @default []
+                     */
+                    gallery?: (string | {
+                        /** Format: uri */
+                        url: string;
+                        /**
+                         * @default image
+                         * @enum {string}
+                         */
+                        type?: "image" | "video";
+                        caption?: string;
+                    })[];
+                    /**
+                     * @description Counts the listing shows, computed from records: creators (accepted creators), clips (verified publications), paid (paid out to creators). Each appears once it is above zero
+                     * @default []
+                     */
+                    liveStats?: ("creators" | "clips" | "paid")[];
                     /** @default [] */
                     highlights?: string[];
                     /** @default [] */
@@ -8899,7 +13052,9 @@ export interface operations {
                 limit?: number;
                 offset?: number;
                 campaignId: string;
-                status?: "invited" | "applied" | "pending_approval" | "approved" | "active" | "suspended" | "rejected" | "completed" | "withdrawn";
+                status?: "invited" | "applied" | "pending_approval" | "waitlisted" | "approved" | "active" | "suspended" | "rejected" | "completed" | "withdrawn";
+                shortlisted?: boolean;
+                sort?: "newest" | "score";
             };
             header?: never;
             path?: never;
@@ -8919,6 +13074,17 @@ export interface operations {
                     "application/json": {
                         data: {
                             participation: components["schemas"]["Participation"];
+                            score: {
+                                /** @description 0 to 100: the points earned as a percent of the points possible */
+                                score: number;
+                                parts: {
+                                    [key: string]: {
+                                        points: number;
+                                        /** @description 0 when the part does not apply: a campaign that names no category */
+                                        max: number;
+                                    };
+                                };
+                            };
                             creator: {
                                 /** Format: uuid */
                                 id: string;
@@ -8938,7 +13104,10 @@ export interface operations {
     };
     "participations.approve": {
         parameters: {
-            query?: never;
+            query?: {
+                /** @description Validate and answer as the real call would, changing nothing. The response carries `X-Dry-Run: true` and status 200. */
+                dry_run?: components["parameters"]["DryRun"];
+            };
             header?: {
                 /** @description Any unique string. Repeating the call with the same key and input within 24 hours returns the first result (with `Idempotency-Replayed: true`) instead of acting again; the same key with a different input is a 409. */
                 "Idempotency-Key"?: components["parameters"]["IdempotencyKey"];
@@ -8948,7 +13117,69 @@ export interface operations {
             };
             cookie?: never;
         };
-        requestBody?: never;
+        requestBody?: {
+            content: {
+                "application/json": {
+                    /** @description This creator's own pay, replacing the campaign's; absent: the campaign's terms. Needs the money:write scope */
+                    terms?: ({
+                        /** @description Integer cents */
+                        cpmCents?: number;
+                        tiers?: {
+                            fromViews: number;
+                            /** @description Integer cents */
+                            cpmCents: number;
+                        }[];
+                        /** @description Integer cents */
+                        maxPayoutPerPublicationCents?: number;
+                        /** @description Integer cents */
+                        maxPayoutPerCreatorCents?: number;
+                        /** @description Integer cents */
+                        publicationBonusCents?: number;
+                    } | {
+                        model: {
+                            /** @constant */
+                            type: "percent";
+                            rateBps: number;
+                        } | {
+                            /** @constant */
+                            type: "fixed";
+                            amountCents: number;
+                        } | {
+                            /** @constant */
+                            type: "recurring";
+                            rateBps: number;
+                            durationMonths?: number;
+                        } | {
+                            /** @constant */
+                            type: "tiered";
+                            tiers: {
+                                fromConversions: number;
+                                amountCents: number;
+                            }[];
+                        } | {
+                            /** @constant */
+                            type: "lead";
+                            amountCents: number;
+                        } | {
+                            /** @constant */
+                            type: "hybrid";
+                            activityAmountCents: number;
+                            commission: {
+                                /** @constant */
+                                type: "percent";
+                                rateBps: number;
+                            } | {
+                                /** @constant */
+                                type: "fixed";
+                                amountCents: number;
+                            };
+                        };
+                    }) | null;
+                    /** @description A saved rate card of the campaign's type to take the terms from, instead of `terms`. Needs the money:write scope */
+                    rateCardId?: string;
+                };
+            };
+        };
         responses: {
             /** @description Success */
             200: {
@@ -8970,7 +13201,10 @@ export interface operations {
     };
     "participations.reject": {
         parameters: {
-            query?: never;
+            query?: {
+                /** @description Validate and answer as the real call would, changing nothing. The response carries `X-Dry-Run: true` and status 200. */
+                dry_run?: components["parameters"]["DryRun"];
+            };
             header?: {
                 /** @description Any unique string. Repeating the call with the same key and input within 24 hours returns the first result (with `Idempotency-Replayed: true`) instead of acting again; the same key with a different input is a 409. */
                 "Idempotency-Key"?: components["parameters"]["IdempotencyKey"];
@@ -8985,6 +13219,11 @@ export interface operations {
                 "application/json": {
                     /** @description Shown to the creator */
                     note?: string;
+                    /**
+                     * Format: uuid
+                     * @description Another of the organization's campaigns, scheduled or active, to invite this creator to instead
+                     */
+                    inviteToCampaignId?: string;
                 };
             };
         };
@@ -9009,7 +13248,10 @@ export interface operations {
     };
     "participations.suspend": {
         parameters: {
-            query?: never;
+            query?: {
+                /** @description Validate and answer as the real call would, changing nothing. The response carries `X-Dry-Run: true` and status 200. */
+                dry_run?: components["parameters"]["DryRun"];
+            };
             header?: {
                 /** @description Any unique string. Repeating the call with the same key and input within 24 hours returns the first result (with `Idempotency-Replayed: true`) instead of acting again; the same key with a different input is a 409. */
                 "Idempotency-Key"?: components["parameters"]["IdempotencyKey"];
@@ -9048,7 +13290,10 @@ export interface operations {
     };
     "participations.reinstate": {
         parameters: {
-            query?: never;
+            query?: {
+                /** @description Validate and answer as the real call would, changing nothing. The response carries `X-Dry-Run: true` and status 200. */
+                dry_run?: components["parameters"]["DryRun"];
+            };
             header?: {
                 /** @description Any unique string. Repeating the call with the same key and input within 24 hours returns the first result (with `Idempotency-Replayed: true`) instead of acting again; the same key with a different input is a 409. */
                 "Idempotency-Key"?: components["parameters"]["IdempotencyKey"];
@@ -9080,7 +13325,10 @@ export interface operations {
     };
     "participations.complete": {
         parameters: {
-            query?: never;
+            query?: {
+                /** @description Validate and answer as the real call would, changing nothing. The response carries `X-Dry-Run: true` and status 200. */
+                dry_run?: components["parameters"]["DryRun"];
+            };
             header?: {
                 /** @description Any unique string. Repeating the call with the same key and input within 24 hours returns the first result (with `Idempotency-Replayed: true`) instead of acting again; the same key with a different input is a 409. */
                 "Idempotency-Key"?: components["parameters"]["IdempotencyKey"];
@@ -9110,9 +13358,53 @@ export interface operations {
             default: components["responses"]["Error"];
         };
     };
+    "participations.shortlist.set": {
+        parameters: {
+            query?: {
+                /** @description Validate and answer as the real call would, changing nothing. The response carries `X-Dry-Run: true` and status 200. */
+                dry_run?: components["parameters"]["DryRun"];
+            };
+            header?: {
+                /** @description Any unique string. Repeating the call with the same key and input within 24 hours returns the first result (with `Idempotency-Replayed: true`) instead of acting again; the same key with a different input is a 409. */
+                "Idempotency-Key"?: components["parameters"]["IdempotencyKey"];
+            };
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": {
+                    shortlisted: boolean;
+                };
+            };
+        };
+        responses: {
+            /** @description Success */
+            200: {
+                headers: {
+                    "RateLimit-Limit": components["headers"]["RateLimit-Limit"];
+                    "RateLimit-Remaining": components["headers"]["RateLimit-Remaining"];
+                    "RateLimit-Reset": components["headers"]["RateLimit-Reset"];
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        data: components["schemas"]["Participation"];
+                    };
+                };
+            };
+            429: components["responses"]["Error"];
+            default: components["responses"]["Error"];
+        };
+    };
     "participations.tags.set": {
         parameters: {
-            query?: never;
+            query?: {
+                /** @description Validate and answer as the real call would, changing nothing. The response carries `X-Dry-Run: true` and status 200. */
+                dry_run?: components["parameters"]["DryRun"];
+            };
             header?: {
                 /** @description Any unique string. Repeating the call with the same key and input within 24 hours returns the first result (with `Idempotency-Replayed: true`) instead of acting again; the same key with a different input is a 409. */
                 "Idempotency-Key"?: components["parameters"]["IdempotencyKey"];
@@ -9150,7 +13442,10 @@ export interface operations {
     };
     "participations.terms.set": {
         parameters: {
-            query?: never;
+            query?: {
+                /** @description Validate and answer as the real call would, changing nothing. The response carries `X-Dry-Run: true` and status 200. */
+                dry_run?: components["parameters"]["DryRun"];
+            };
             header?: {
                 /** @description Any unique string. Repeating the call with the same key and input within 24 hours returns the first result (with `Idempotency-Replayed: true`) instead of acting again; the same key with a different input is a 409. */
                 "Idempotency-Key"?: components["parameters"]["IdempotencyKey"];
@@ -9274,6 +13569,115 @@ export interface operations {
             default: components["responses"]["Error"];
         };
     };
+    "rate_cards.list": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Success */
+            200: {
+                headers: {
+                    "RateLimit-Limit": components["headers"]["RateLimit-Limit"];
+                    "RateLimit-Remaining": components["headers"]["RateLimit-Remaining"];
+                    "RateLimit-Reset": components["headers"]["RateLimit-Reset"];
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        data: components["schemas"]["RateCard"][];
+                    };
+                };
+            };
+            429: components["responses"]["Error"];
+            default: components["responses"]["Error"];
+        };
+    };
+    "rate_cards.save": {
+        parameters: {
+            query?: {
+                /** @description Validate and answer as the real call would, changing nothing. The response carries `X-Dry-Run: true` and status 200. */
+                dry_run?: components["parameters"]["DryRun"];
+            };
+            header?: {
+                /** @description Any unique string. Repeating the call with the same key and input within 24 hours returns the first result (with `Idempotency-Replayed: true`) instead of acting again; the same key with a different input is a 409. */
+                "Idempotency-Key"?: components["parameters"]["IdempotencyKey"];
+            };
+            path: {
+                rateCardId: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": {
+                    title: string;
+                    /** @enum {string} */
+                    campaignType: "clipping" | "ambassador";
+                    /** @description The shape participations.terms.set takes for that campaign type */
+                    terms: {
+                        [key: string]: unknown;
+                    };
+                };
+            };
+        };
+        responses: {
+            /** @description Success */
+            200: {
+                headers: {
+                    "RateLimit-Limit": components["headers"]["RateLimit-Limit"];
+                    "RateLimit-Remaining": components["headers"]["RateLimit-Remaining"];
+                    "RateLimit-Reset": components["headers"]["RateLimit-Reset"];
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        data: components["schemas"]["RateCard"][];
+                    };
+                };
+            };
+            429: components["responses"]["Error"];
+            default: components["responses"]["Error"];
+        };
+    };
+    "rate_cards.delete": {
+        parameters: {
+            query?: {
+                /** @description Validate and answer as the real call would, changing nothing. The response carries `X-Dry-Run: true` and status 200. */
+                dry_run?: components["parameters"]["DryRun"];
+            };
+            header?: {
+                /** @description Any unique string. Repeating the call with the same key and input within 24 hours returns the first result (with `Idempotency-Replayed: true`) instead of acting again; the same key with a different input is a 409. */
+                "Idempotency-Key"?: components["parameters"]["IdempotencyKey"];
+            };
+            path: {
+                rateCardId: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Success */
+            200: {
+                headers: {
+                    "RateLimit-Limit": components["headers"]["RateLimit-Limit"];
+                    "RateLimit-Remaining": components["headers"]["RateLimit-Remaining"];
+                    "RateLimit-Reset": components["headers"]["RateLimit-Reset"];
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        data: components["schemas"]["RateCard"][];
+                    };
+                };
+            };
+            429: components["responses"]["Error"];
+            default: components["responses"]["Error"];
+        };
+    };
     "invitations.list": {
         parameters: {
             query: {
@@ -9308,7 +13712,10 @@ export interface operations {
     };
     "invitations.create": {
         parameters: {
-            query?: never;
+            query?: {
+                /** @description Validate and answer as the real call would, changing nothing. The response carries `X-Dry-Run: true` and status 200. */
+                dry_run?: components["parameters"]["DryRun"];
+            };
             header?: {
                 /** @description Any unique string. Repeating the call with the same key and input within 24 hours returns the first result (with `Idempotency-Replayed: true`) instead of acting again; the same key with a different input is a 409. */
                 "Idempotency-Key"?: components["parameters"]["IdempotencyKey"];
@@ -9366,8 +13773,22 @@ export interface operations {
                     };
                     /** @description A personal note in the invitation. {name}, {username}, {campaign} and {brand} are filled in for each creator */
                     message?: string;
+                    /** @description The title of the notification and email, with the same placeholders; absent: "{brand} invited you to join {campaign}" */
+                    subject?: string;
                     /** @description Send the invitation again this many days after it was created while it is unanswered, like [3, 7]; ascending, three at most */
                     followUpDays?: number[];
+                    /** @description Instead of followUpDays: the follow-up steps of a sequence, ascending by afterDays, five at most */
+                    steps?: {
+                        /** @description Days after the invitation was created */
+                        afterDays: number;
+                        /** @description This step's message, with the same placeholders; absent: the first message again */
+                        message?: string;
+                    }[];
+                    /** @description A second subject and/or first message. Recipients alternate between the two, so each half gets one; not for open links or handles */
+                    variantB?: {
+                        subject?: string;
+                        message?: string;
+                    };
                     /** Format: date-time */
                     expiresAt?: string;
                 };
@@ -9395,7 +13816,10 @@ export interface operations {
     };
     "invitations.revoke": {
         parameters: {
-            query?: never;
+            query?: {
+                /** @description Validate and answer as the real call would, changing nothing. The response carries `X-Dry-Run: true` and status 200. */
+                dry_run?: components["parameters"]["DryRun"];
+            };
             header?: {
                 /** @description Any unique string. Repeating the call with the same key and input within 24 hours returns the first result (with `Idempotency-Replayed: true`) instead of acting again; the same key with a different input is a 409. */
                 "Idempotency-Key"?: components["parameters"]["IdempotencyKey"];
@@ -9427,7 +13851,10 @@ export interface operations {
     };
     "invitations.resend": {
         parameters: {
-            query?: never;
+            query?: {
+                /** @description Validate and answer as the real call would, changing nothing. The response carries `X-Dry-Run: true` and status 200. */
+                dry_run?: components["parameters"]["DryRun"];
+            };
             header?: {
                 /** @description Any unique string. Repeating the call with the same key and input within 24 hours returns the first result (with `Idempotency-Replayed: true`) instead of acting again; the same key with a different input is a 409. */
                 "Idempotency-Key"?: components["parameters"]["IdempotencyKey"];
@@ -9460,6 +13887,35 @@ export interface operations {
                 content: {
                     "application/json": {
                         data: components["schemas"]["Invitation"];
+                    };
+                };
+            };
+            429: components["responses"]["Error"];
+            default: components["responses"]["Error"];
+        };
+    };
+    "invitations.stats": {
+        parameters: {
+            query: {
+                campaignId: string;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Success */
+            200: {
+                headers: {
+                    "RateLimit-Limit": components["headers"]["RateLimit-Limit"];
+                    "RateLimit-Remaining": components["headers"]["RateLimit-Remaining"];
+                    "RateLimit-Reset": components["headers"]["RateLimit-Reset"];
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        data: components["schemas"]["InvitationSendStats"][];
                     };
                 };
             };
@@ -9531,7 +13987,10 @@ export interface operations {
     };
     "drafts.approve": {
         parameters: {
-            query?: never;
+            query?: {
+                /** @description Validate and answer as the real call would, changing nothing. The response carries `X-Dry-Run: true` and status 200. */
+                dry_run?: components["parameters"]["DryRun"];
+            };
             header?: {
                 /** @description Any unique string. Repeating the call with the same key and input within 24 hours returns the first result (with `Idempotency-Replayed: true`) instead of acting again; the same key with a different input is a 409. */
                 "Idempotency-Key"?: components["parameters"]["IdempotencyKey"];
@@ -9575,7 +14034,10 @@ export interface operations {
     };
     "drafts.request_changes": {
         parameters: {
-            query?: never;
+            query?: {
+                /** @description Validate and answer as the real call would, changing nothing. The response carries `X-Dry-Run: true` and status 200. */
+                dry_run?: components["parameters"]["DryRun"];
+            };
             header?: {
                 /** @description Any unique string. Repeating the call with the same key and input within 24 hours returns the first result (with `Idempotency-Replayed: true`) instead of acting again; the same key with a different input is a 409. */
                 "Idempotency-Key"?: components["parameters"]["IdempotencyKey"];
@@ -9619,7 +14081,10 @@ export interface operations {
     };
     "drafts.reject": {
         parameters: {
-            query?: never;
+            query?: {
+                /** @description Validate and answer as the real call would, changing nothing. The response carries `X-Dry-Run: true` and status 200. */
+                dry_run?: components["parameters"]["DryRun"];
+            };
             header?: {
                 /** @description Any unique string. Repeating the call with the same key and input within 24 hours returns the first result (with `Idempotency-Replayed: true`) instead of acting again; the same key with a different input is a 409. */
                 "Idempotency-Key"?: components["parameters"]["IdempotencyKey"];
@@ -9663,7 +14128,10 @@ export interface operations {
     };
     "drafts.bulk_review": {
         parameters: {
-            query?: never;
+            query?: {
+                /** @description Validate and answer as the real call would, changing nothing. The response carries `X-Dry-Run: true` and status 200. */
+                dry_run?: components["parameters"]["DryRun"];
+            };
             header?: {
                 /** @description Any unique string. Repeating the call with the same key and input within 24 hours returns the first result (with `Idempotency-Replayed: true`) instead of acting again; the same key with a different input is a 409. */
                 "Idempotency-Key"?: components["parameters"]["IdempotencyKey"];
@@ -9751,9 +14219,155 @@ export interface operations {
             default: components["responses"]["Error"];
         };
     };
+    "publications.by_angle": {
+        parameters: {
+            query: {
+                campaignId: string;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Success */
+            200: {
+                headers: {
+                    "RateLimit-Limit": components["headers"]["RateLimit-Limit"];
+                    "RateLimit-Remaining": components["headers"]["RateLimit-Remaining"];
+                    "RateLimit-Reset": components["headers"]["RateLimit-Reset"];
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        data: components["schemas"]["AngleTotals"][];
+                    };
+                };
+            };
+            429: components["responses"]["Error"];
+            default: components["responses"]["Error"];
+        };
+    };
+    "publications.ad_codes.list": {
+        parameters: {
+            query?: {
+                campaignId?: string;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Success */
+            200: {
+                headers: {
+                    "RateLimit-Limit": components["headers"]["RateLimit-Limit"];
+                    "RateLimit-Remaining": components["headers"]["RateLimit-Remaining"];
+                    "RateLimit-Reset": components["headers"]["RateLimit-Reset"];
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        data: components["schemas"]["AdCodeBoard"];
+                    };
+                };
+            };
+            429: components["responses"]["Error"];
+            default: components["responses"]["Error"];
+        };
+    };
+    "publications.ad_code.mark_used": {
+        parameters: {
+            query?: {
+                /** @description Validate and answer as the real call would, changing nothing. The response carries `X-Dry-Run: true` and status 200. */
+                dry_run?: components["parameters"]["DryRun"];
+            };
+            header?: {
+                /** @description Any unique string. Repeating the call with the same key and input within 24 hours returns the first result (with `Idempotency-Replayed: true`) instead of acting again; the same key with a different input is a 409. */
+                "Idempotency-Key"?: components["parameters"]["IdempotencyKey"];
+            };
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": {
+                    used: boolean;
+                };
+            };
+        };
+        responses: {
+            /** @description Success */
+            200: {
+                headers: {
+                    "RateLimit-Limit": components["headers"]["RateLimit-Limit"];
+                    "RateLimit-Remaining": components["headers"]["RateLimit-Remaining"];
+                    "RateLimit-Reset": components["headers"]["RateLimit-Reset"];
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        data: {
+                            /** Format: uuid */
+                            id: string;
+                            /** Format: uuid */
+                            participationId: string;
+                            /** Format: uuid */
+                            campaignId: string;
+                            /** Format: uuid */
+                            creatorId: string;
+                            socialAccountId: string | null;
+                            /** @enum {string} */
+                            platform: "tiktok" | "instagram" | "youtube" | "facebook" | "x";
+                            url: string;
+                            normalizedUrl: string;
+                            description: string | null;
+                            evidenceUrl: string | null;
+                            /** @enum {string} */
+                            status: "submitted" | "pending_verification" | "verified" | "rejected" | "restricted" | "removed" | "unavailable";
+                            reviewNote: string | null;
+                            views: number;
+                            settledCents: number;
+                            /** Format: date-time */
+                            submittedAt: string;
+                            verifiedAt: string | null;
+                            lastSyncedAt: string | null;
+                            syncError: string | null;
+                            /** @description The id of the brief's angle the clip takes (`brief.angles[].id`), when the creator said, at submission or on the draft it was made from */
+                            angle: string | null;
+                            /** @description The creator's authorization to run the clip as a paid ad (a TikTok Spark Ads code, a Meta partnership ad code), in a campaign whose `config.rights.paidAds` is on */
+                            adCode: string | null;
+                            adCodeAt: string | null;
+                            /** @description When the platform stops honouring the ad code, where the creator said */
+                            adCodeExpiresAt: string | null;
+                            /** @description When a member marked the ad code as put into an ad (publications.ad_code.mark_used) */
+                            adCodeUsedAt: string | null;
+                            /** @description When the creator was reminded that the clip has no ad code yet; sent once */
+                            adCodeRemindedAt: string | null;
+                            /** @description The hook of that angle's library the clip opens with, when the creator said */
+                            hook: string | null;
+                            approvedViews: number | null;
+                            termsVersion: number | null;
+                            /** @description The earlier publication this is the same video as (by the same creator on another account, or by another creator in the campaign). The first post of a video counts; a later one waits in `pending_verification` with a `duplicate_clip` fraud alert until a reviewer decides. Detected where the platform publishes pictures of the video (YouTube) */
+                            duplicateOfId: string | null;
+                            topPerformerAt: string | null;
+                        };
+                    };
+                };
+            };
+            429: components["responses"]["Error"];
+            default: components["responses"]["Error"];
+        };
+    };
     "publications.review": {
         parameters: {
-            query?: never;
+            query?: {
+                /** @description Validate and answer as the real call would, changing nothing. The response carries `X-Dry-Run: true` and status 200. */
+                dry_run?: components["parameters"]["DryRun"];
+            };
             header?: {
                 /** @description Any unique string. Repeating the call with the same key and input within 24 hours returns the first result (with `Idempotency-Replayed: true`) instead of acting again; the same key with a different input is a 409. */
                 "Idempotency-Key"?: components["parameters"]["IdempotencyKey"];
@@ -9809,13 +14423,24 @@ export interface operations {
                             verifiedAt: string | null;
                             lastSyncedAt: string | null;
                             syncError: string | null;
-                            /** @description Which of the brief's angles the clip takes, when the creator said */
+                            /** @description The id of the brief's angle the clip takes (`brief.angles[].id`), when the creator said, at submission or on the draft it was made from */
                             angle: string | null;
                             /** @description The creator's authorization to run the clip as a paid ad (a TikTok Spark Ads code, a Meta partnership ad code), in a campaign whose `config.rights.paidAds` is on */
                             adCode: string | null;
                             adCodeAt: string | null;
+                            /** @description When the platform stops honouring the ad code, where the creator said */
+                            adCodeExpiresAt: string | null;
+                            /** @description When a member marked the ad code as put into an ad (publications.ad_code.mark_used) */
+                            adCodeUsedAt: string | null;
+                            /** @description When the creator was reminded that the clip has no ad code yet; sent once */
+                            adCodeRemindedAt: string | null;
+                            /** @description The hook of that angle's library the clip opens with, when the creator said */
+                            hook: string | null;
+                            approvedViews: number | null;
+                            termsVersion: number | null;
                             /** @description The earlier publication this is the same video as (by the same creator on another account, or by another creator in the campaign). The first post of a video counts; a later one waits in `pending_verification` with a `duplicate_clip` fraud alert until a reviewer decides. Detected where the platform publishes pictures of the video (YouTube) */
                             duplicateOfId: string | null;
+                            topPerformerAt: string | null;
                         };
                     };
                 };
@@ -9853,9 +14478,59 @@ export interface operations {
             default: components["responses"]["Error"];
         };
     };
+    "publications.views.approve": {
+        parameters: {
+            query?: {
+                /** @description Validate and answer as the real call would, changing nothing. The response carries `X-Dry-Run: true` and status 200. */
+                dry_run?: components["parameters"]["DryRun"];
+            };
+            header?: {
+                /** @description Any unique string. Repeating the call with the same key and input within 24 hours returns the first result (with `Idempotency-Replayed: true`) instead of acting again; the same key with a different input is a 409. */
+                "Idempotency-Key"?: components["parameters"]["IdempotencyKey"];
+            };
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: {
+            content: {
+                "application/json": {
+                    /** @description Approve views up to this count; the clip's current count when absent */
+                    views?: number;
+                };
+            };
+        };
+        responses: {
+            /** @description Success */
+            200: {
+                headers: {
+                    "RateLimit-Limit": components["headers"]["RateLimit-Limit"];
+                    "RateLimit-Remaining": components["headers"]["RateLimit-Remaining"];
+                    "RateLimit-Reset": components["headers"]["RateLimit-Reset"];
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        data: {
+                            /** @description Credited to the creator by this call */
+                            grantedCents: number;
+                            /** @description The clip's cumulative earnings */
+                            settledCents: number;
+                        };
+                    };
+                };
+            };
+            429: components["responses"]["Error"];
+            default: components["responses"]["Error"];
+        };
+    };
     "publications.metrics.record": {
         parameters: {
-            query?: never;
+            query?: {
+                /** @description Validate and answer as the real call would, changing nothing. The response carries `X-Dry-Run: true` and status 200. */
+                dry_run?: components["parameters"]["DryRun"];
+            };
             header?: {
                 /** @description Any unique string. Repeating the call with the same key and input within 24 hours returns the first result (with `Idempotency-Replayed: true`) instead of acting again; the same key with a different input is a 409. */
                 "Idempotency-Key"?: components["parameters"]["IdempotencyKey"];
@@ -10204,6 +14879,53 @@ export interface operations {
             default: components["responses"]["Error"];
         };
     };
+    "campaigns.budget.lower": {
+        parameters: {
+            query?: {
+                /** @description Validate and answer as the real call would, changing nothing. The response carries `X-Dry-Run: true` and status 200. */
+                dry_run?: components["parameters"]["DryRun"];
+            };
+            header?: {
+                /** @description Any unique string. Repeating the call with the same key and input within 24 hours returns the first result (with `Idempotency-Replayed: true`) instead of acting again; the same key with a different input is a 409. */
+                "Idempotency-Key"?: components["parameters"]["IdempotencyKey"];
+            };
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": {
+                    /** @description Integer cents */
+                    amountCents: number;
+                };
+            };
+        };
+        responses: {
+            /** @description Success */
+            200: {
+                headers: {
+                    "RateLimit-Limit": components["headers"]["RateLimit-Limit"];
+                    "RateLimit-Remaining": components["headers"]["RateLimit-Remaining"];
+                    "RateLimit-Reset": components["headers"]["RateLimit-Reset"];
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        data: {
+                            /** @description What the budget dropped by */
+                            loweredCents: number;
+                            /** @description What was sent back to the payment methods */
+                            refundedCents: number;
+                        };
+                    };
+                };
+            };
+            429: components["responses"]["Error"];
+            default: components["responses"]["Error"];
+        };
+    };
     "campaigns.refund": {
         parameters: {
             query?: never;
@@ -10303,7 +15025,10 @@ export interface operations {
     };
     "disputes.open": {
         parameters: {
-            query?: never;
+            query?: {
+                /** @description Validate and answer as the real call would, changing nothing. The response carries `X-Dry-Run: true` and status 200. */
+                dry_run?: components["parameters"]["DryRun"];
+            };
             header?: {
                 /** @description Any unique string. Repeating the call with the same key and input within 24 hours returns the first result (with `Idempotency-Replayed: true`) instead of acting again; the same key with a different input is a 409. */
                 "Idempotency-Key"?: components["parameters"]["IdempotencyKey"];
@@ -10368,6 +15093,64 @@ export interface operations {
                 content: {
                     "application/json": {
                         data: components["schemas"]["Dispute"];
+                    };
+                };
+            };
+            429: components["responses"]["Error"];
+            default: components["responses"]["Error"];
+        };
+    };
+    "analytics.campaign.funnel.get": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Success */
+            200: {
+                headers: {
+                    "RateLimit-Limit": components["headers"]["RateLimit-Limit"];
+                    "RateLimit-Remaining": components["headers"]["RateLimit-Remaining"];
+                    "RateLimit-Reset": components["headers"]["RateLimit-Reset"];
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        data: components["schemas"]["CampaignFunnel"];
+                    };
+                };
+            };
+            429: components["responses"]["Error"];
+            default: components["responses"]["Error"];
+        };
+    };
+    "analytics.campaign.clips.get": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Success */
+            200: {
+                headers: {
+                    "RateLimit-Limit": components["headers"]["RateLimit-Limit"];
+                    "RateLimit-Remaining": components["headers"]["RateLimit-Remaining"];
+                    "RateLimit-Reset": components["headers"]["RateLimit-Reset"];
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        data: components["schemas"]["ClipFunnel"];
                     };
                 };
             };
@@ -10462,6 +15245,360 @@ export interface operations {
             default: components["responses"]["Error"];
         };
     };
+    "reports.campaigns.get": {
+        parameters: {
+            query?: {
+                from?: string;
+                to?: string;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Success */
+            200: {
+                headers: {
+                    "RateLimit-Limit": components["headers"]["RateLimit-Limit"];
+                    "RateLimit-Remaining": components["headers"]["RateLimit-Remaining"];
+                    "RateLimit-Reset": components["headers"]["RateLimit-Reset"];
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        data: components["schemas"]["CampaignReportRow"][];
+                    };
+                    "text/csv": string;
+                };
+            };
+            429: components["responses"]["Error"];
+            default: components["responses"]["Error"];
+        };
+    };
+    "reports.settings.get": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Success */
+            200: {
+                headers: {
+                    "RateLimit-Limit": components["headers"]["RateLimit-Limit"];
+                    "RateLimit-Remaining": components["headers"]["RateLimit-Remaining"];
+                    "RateLimit-Reset": components["headers"]["RateLimit-Reset"];
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        data: components["schemas"]["ReportingSettings"];
+                    };
+                };
+            };
+            429: components["responses"]["Error"];
+            default: components["responses"]["Error"];
+        };
+    };
+    "reports.schedule.set": {
+        parameters: {
+            query?: {
+                /** @description Validate and answer as the real call would, changing nothing. The response carries `X-Dry-Run: true` and status 200. */
+                dry_run?: components["parameters"]["DryRun"];
+            };
+            header?: {
+                /** @description Any unique string. Repeating the call with the same key and input within 24 hours returns the first result (with `Idempotency-Replayed: true`) instead of acting again; the same key with a different input is a 409. */
+                "Idempotency-Key"?: components["parameters"]["IdempotencyKey"];
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: {
+            content: {
+                "application/json": {
+                    /** @default true */
+                    enabled?: boolean;
+                    /**
+                     * @description 0 = Sunday to 6 = Saturday, UTC
+                     * @default 1
+                     */
+                    weekday?: number;
+                    /** @description User ids of members (members.list); the token's holder when absent */
+                    recipients?: string[];
+                };
+            };
+        };
+        responses: {
+            /** @description Success */
+            200: {
+                headers: {
+                    "RateLimit-Limit": components["headers"]["RateLimit-Limit"];
+                    "RateLimit-Remaining": components["headers"]["RateLimit-Remaining"];
+                    "RateLimit-Reset": components["headers"]["RateLimit-Reset"];
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        data: components["schemas"]["ReportingSettings"];
+                    };
+                };
+            };
+            429: components["responses"]["Error"];
+            default: components["responses"]["Error"];
+        };
+    };
+    "reports.digest.set": {
+        parameters: {
+            query?: {
+                /** @description Validate and answer as the real call would, changing nothing. The response carries `X-Dry-Run: true` and status 200. */
+                dry_run?: components["parameters"]["DryRun"];
+            };
+            header?: {
+                /** @description Any unique string. Repeating the call with the same key and input within 24 hours returns the first result (with `Idempotency-Replayed: true`) instead of acting again; the same key with a different input is a 409. */
+                "Idempotency-Key"?: components["parameters"]["IdempotencyKey"];
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": {
+                    /** @description The Slack or Discord webhook address; null switches the digest off */
+                    url: string | null;
+                    /** @description The hour of the day, UTC, from which the digest is posted; 13 when never set */
+                    hourUtc?: number;
+                };
+            };
+        };
+        responses: {
+            /** @description Success */
+            200: {
+                headers: {
+                    "RateLimit-Limit": components["headers"]["RateLimit-Limit"];
+                    "RateLimit-Remaining": components["headers"]["RateLimit-Remaining"];
+                    "RateLimit-Reset": components["headers"]["RateLimit-Reset"];
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        data: components["schemas"]["ReportingSettings"];
+                    };
+                };
+            };
+            429: components["responses"]["Error"];
+            default: components["responses"]["Error"];
+        };
+    };
+    "reports.digest.test": {
+        parameters: {
+            query?: never;
+            header?: {
+                /** @description Any unique string. Repeating the call with the same key and input within 24 hours returns the first result (with `Idempotency-Replayed: true`) instead of acting again; the same key with a different input is a 409. */
+                "Idempotency-Key"?: components["parameters"]["IdempotencyKey"];
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: {
+            content: {
+                "application/json": {
+                    /**
+                     * Format: uri
+                     * @description An address to try instead of the saved one
+                     */
+                    url?: string;
+                };
+            };
+        };
+        responses: {
+            /** @description Success */
+            200: {
+                headers: {
+                    "RateLimit-Limit": components["headers"]["RateLimit-Limit"];
+                    "RateLimit-Remaining": components["headers"]["RateLimit-Remaining"];
+                    "RateLimit-Reset": components["headers"]["RateLimit-Reset"];
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        data: {
+                            ok: boolean;
+                            error: string | null;
+                        };
+                    };
+                };
+            };
+            429: components["responses"]["Error"];
+            default: components["responses"]["Error"];
+        };
+    };
+    "exports.get": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                dataset: "publications" | "earnings" | "participations" | "conversions";
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Success */
+            200: {
+                headers: {
+                    "RateLimit-Limit": components["headers"]["RateLimit-Limit"];
+                    "RateLimit-Remaining": components["headers"]["RateLimit-Remaining"];
+                    "RateLimit-Reset": components["headers"]["RateLimit-Reset"];
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        data: components["schemas"]["DatasetExport"];
+                    };
+                    "text/csv": string;
+                };
+            };
+            429: components["responses"]["Error"];
+            default: components["responses"]["Error"];
+        };
+    };
+    "exports.create": {
+        parameters: {
+            query?: never;
+            header?: {
+                /** @description Any unique string. Repeating the call with the same key and input within 24 hours returns the first result (with `Idempotency-Replayed: true`) instead of acting again; the same key with a different input is a 409. */
+                "Idempotency-Key"?: components["parameters"]["IdempotencyKey"];
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: {
+            content: {
+                "application/json": {
+                    /**
+                     * @description For `link`; a bucket push always writes all four
+                     * @default [
+                     *       "publications",
+                     *       "earnings",
+                     *       "participations",
+                     *       "conversions"
+                     *     ]
+                     */
+                    datasets?: ("publications" | "earnings" | "participations" | "conversions")[];
+                    /**
+                     * @default link
+                     * @enum {string}
+                     */
+                    destination?: "link" | "bucket";
+                };
+            };
+        };
+        responses: {
+            /** @description Success */
+            201: {
+                headers: {
+                    "RateLimit-Limit": components["headers"]["RateLimit-Limit"];
+                    "RateLimit-Remaining": components["headers"]["RateLimit-Remaining"];
+                    "RateLimit-Reset": components["headers"]["RateLimit-Reset"];
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        data: components["schemas"]["ExportResult"];
+                    };
+                };
+            };
+            429: components["responses"]["Error"];
+            default: components["responses"]["Error"];
+        };
+    };
+    "exports.bucket.set": {
+        parameters: {
+            query?: {
+                /** @description Validate and answer as the real call would, changing nothing. The response carries `X-Dry-Run: true` and status 200. */
+                dry_run?: components["parameters"]["DryRun"];
+            };
+            header?: {
+                /** @description Any unique string. Repeating the call with the same key and input within 24 hours returns the first result (with `Idempotency-Replayed: true`) instead of acting again; the same key with a different input is a 409. */
+                "Idempotency-Key"?: components["parameters"]["IdempotencyKey"];
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": {
+                    /**
+                     * Format: uri
+                     * @description Like https://s3.eu-west-1.amazonaws.com or https://<account>.r2.cloudflarestorage.com
+                     */
+                    endpoint: string;
+                    bucket: string;
+                    /** @description us-east-1 when absent; `auto` for R2 */
+                    region?: string;
+                    accessKeyId: string;
+                    /** @description Required the first time */
+                    secretAccessKey?: string;
+                    /** @description Folder inside the bucket; `clickambassador` when absent */
+                    prefix?: string;
+                };
+            };
+        };
+        responses: {
+            /** @description Success */
+            200: {
+                headers: {
+                    "RateLimit-Limit": components["headers"]["RateLimit-Limit"];
+                    "RateLimit-Remaining": components["headers"]["RateLimit-Remaining"];
+                    "RateLimit-Reset": components["headers"]["RateLimit-Reset"];
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        data: components["schemas"]["ReportingSettings"];
+                    };
+                };
+            };
+            429: components["responses"]["Error"];
+            default: components["responses"]["Error"];
+        };
+    };
+    "exports.bucket.remove": {
+        parameters: {
+            query?: {
+                /** @description Validate and answer as the real call would, changing nothing. The response carries `X-Dry-Run: true` and status 200. */
+                dry_run?: components["parameters"]["DryRun"];
+            };
+            header?: {
+                /** @description Any unique string. Repeating the call with the same key and input within 24 hours returns the first result (with `Idempotency-Replayed: true`) instead of acting again; the same key with a different input is a 409. */
+                "Idempotency-Key"?: components["parameters"]["IdempotencyKey"];
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Success */
+            200: {
+                headers: {
+                    "RateLimit-Limit": components["headers"]["RateLimit-Limit"];
+                    "RateLimit-Remaining": components["headers"]["RateLimit-Remaining"];
+                    "RateLimit-Reset": components["headers"]["RateLimit-Reset"];
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        data: components["schemas"]["ReportingSettings"];
+                    };
+                };
+            };
+            429: components["responses"]["Error"];
+            default: components["responses"]["Error"];
+        };
+    };
     "creators.search": {
         parameters: {
             query?: {
@@ -10474,6 +15611,7 @@ export interface operations {
                 country?: string;
                 audienceCountry?: string;
                 minAudiencePercent?: number;
+                verifiedAudience?: boolean;
                 language?: string;
                 verified?: boolean;
                 minVerifiedViews?: number;
@@ -10537,7 +15675,10 @@ export interface operations {
     };
     "creators.notes.update": {
         parameters: {
-            query?: never;
+            query?: {
+                /** @description Validate and answer as the real call would, changing nothing. The response carries `X-Dry-Run: true` and status 200. */
+                dry_run?: components["parameters"]["DryRun"];
+            };
             header?: {
                 /** @description Any unique string. Repeating the call with the same key and input within 24 hours returns the first result (with `Idempotency-Replayed: true`) instead of acting again; the same key with a different input is a 409. */
                 "Idempotency-Key"?: components["parameters"]["IdempotencyKey"];
@@ -10554,6 +15695,12 @@ export interface operations {
                     tags?: string[];
                     source?: string | null;
                     preferredCompensation?: string | null;
+                    /** @description A member of the organization (members.list); null: nobody */
+                    ownerUserId?: string | null;
+                    /** @description By field id; only the ids sent change, null clears one. A number field takes a number, a date field YYYY-MM-DD */
+                    customFields?: {
+                        [key: string]: string | null;
+                    };
                 };
             };
         };
@@ -10578,7 +15725,10 @@ export interface operations {
     };
     "creators.pipeline.set": {
         parameters: {
-            query?: never;
+            query?: {
+                /** @description Validate and answer as the real call would, changing nothing. The response carries `X-Dry-Run: true` and status 200. */
+                dry_run?: components["parameters"]["DryRun"];
+            };
             header?: {
                 /** @description Any unique string. Repeating the call with the same key and input within 24 hours returns the first result (with `Idempotency-Replayed: true`) instead of acting again; the same key with a different input is a 409. */
                 "Idempotency-Key"?: components["parameters"]["IdempotencyKey"];
@@ -10617,7 +15767,10 @@ export interface operations {
     };
     "creators.save": {
         parameters: {
-            query?: never;
+            query?: {
+                /** @description Validate and answer as the real call would, changing nothing. The response carries `X-Dry-Run: true` and status 200. */
+                dry_run?: components["parameters"]["DryRun"];
+            };
             header?: {
                 /** @description Any unique string. Repeating the call with the same key and input within 24 hours returns the first result (with `Idempotency-Replayed: true`) instead of acting again; the same key with a different input is a 409. */
                 "Idempotency-Key"?: components["parameters"]["IdempotencyKey"];
@@ -10743,7 +15896,10 @@ export interface operations {
     };
     "creator_lists.create": {
         parameters: {
-            query?: never;
+            query?: {
+                /** @description Validate and answer as the real call would, changing nothing. The response carries `X-Dry-Run: true` and status 200. */
+                dry_run?: components["parameters"]["DryRun"];
+            };
             header?: {
                 /** @description Any unique string. Repeating the call with the same key and input within 24 hours returns the first result (with `Idempotency-Replayed: true`) instead of acting again; the same key with a different input is a 409. */
                 "Idempotency-Key"?: components["parameters"]["IdempotencyKey"];
@@ -10808,7 +15964,10 @@ export interface operations {
     };
     "creator_lists.delete": {
         parameters: {
-            query?: never;
+            query?: {
+                /** @description Validate and answer as the real call would, changing nothing. The response carries `X-Dry-Run: true` and status 200. */
+                dry_run?: components["parameters"]["DryRun"];
+            };
             header?: {
                 /** @description Any unique string. Repeating the call with the same key and input within 24 hours returns the first result (with `Idempotency-Replayed: true`) instead of acting again; the same key with a different input is a 409. */
                 "Idempotency-Key"?: components["parameters"]["IdempotencyKey"];
@@ -10843,7 +16002,10 @@ export interface operations {
     };
     "creator_lists.rename": {
         parameters: {
-            query?: never;
+            query?: {
+                /** @description Validate and answer as the real call would, changing nothing. The response carries `X-Dry-Run: true` and status 200. */
+                dry_run?: components["parameters"]["DryRun"];
+            };
             header?: {
                 /** @description Any unique string. Repeating the call with the same key and input within 24 hours returns the first result (with `Idempotency-Replayed: true`) instead of acting again; the same key with a different input is a 409. */
                 "Idempotency-Key"?: components["parameters"]["IdempotencyKey"];
@@ -10881,7 +16043,10 @@ export interface operations {
     };
     "creator_lists.members.add": {
         parameters: {
-            query?: never;
+            query?: {
+                /** @description Validate and answer as the real call would, changing nothing. The response carries `X-Dry-Run: true` and status 200. */
+                dry_run?: components["parameters"]["DryRun"];
+            };
             header?: {
                 /** @description Any unique string. Repeating the call with the same key and input within 24 hours returns the first result (with `Idempotency-Replayed: true`) instead of acting again; the same key with a different input is a 409. */
                 "Idempotency-Key"?: components["parameters"]["IdempotencyKey"];
@@ -10921,7 +16086,10 @@ export interface operations {
     };
     "creator_lists.members.remove": {
         parameters: {
-            query?: never;
+            query?: {
+                /** @description Validate and answer as the real call would, changing nothing. The response carries `X-Dry-Run: true` and status 200. */
+                dry_run?: components["parameters"]["DryRun"];
+            };
             header?: {
                 /** @description Any unique string. Repeating the call with the same key and input within 24 hours returns the first result (with `Idempotency-Replayed: true`) instead of acting again; the same key with a different input is a 409. */
                 "Idempotency-Key"?: components["parameters"]["IdempotencyKey"];
@@ -10988,7 +16156,10 @@ export interface operations {
     };
     "saved_searches.create": {
         parameters: {
-            query?: never;
+            query?: {
+                /** @description Validate and answer as the real call would, changing nothing. The response carries `X-Dry-Run: true` and status 200. */
+                dry_run?: components["parameters"]["DryRun"];
+            };
             header?: {
                 /** @description Any unique string. Repeating the call with the same key and input within 24 hours returns the first result (with `Idempotency-Replayed: true`) instead of acting again; the same key with a different input is a 409. */
                 "Idempotency-Key"?: components["parameters"]["IdempotencyKey"];
@@ -11030,7 +16201,10 @@ export interface operations {
     };
     "saved_searches.delete": {
         parameters: {
-            query?: never;
+            query?: {
+                /** @description Validate and answer as the real call would, changing nothing. The response carries `X-Dry-Run: true` and status 200. */
+                dry_run?: components["parameters"]["DryRun"];
+            };
             header?: {
                 /** @description Any unique string. Repeating the call with the same key and input within 24 hours returns the first result (with `Idempotency-Replayed: true`) instead of acting again; the same key with a different input is a 409. */
                 "Idempotency-Key"?: components["parameters"]["IdempotencyKey"];
@@ -11065,7 +16239,10 @@ export interface operations {
     };
     "saved_searches.update": {
         parameters: {
-            query?: never;
+            query?: {
+                /** @description Validate and answer as the real call would, changing nothing. The response carries `X-Dry-Run: true` and status 200. */
+                dry_run?: components["parameters"]["DryRun"];
+            };
             header?: {
                 /** @description Any unique string. Repeating the call with the same key and input within 24 hours returns the first result (with `Idempotency-Replayed: true`) instead of acting again; the same key with a different input is a 409. */
                 "Idempotency-Key"?: components["parameters"]["IdempotencyKey"];
@@ -11094,6 +16271,352 @@ export interface operations {
                 content: {
                     "application/json": {
                         data: components["schemas"]["SavedSearch"];
+                    };
+                };
+            };
+            429: components["responses"]["Error"];
+            default: components["responses"]["Error"];
+        };
+    };
+    "creators.similar": {
+        parameters: {
+            query?: {
+                creatorId?: string;
+                handle?: string;
+                limit?: number;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Success */
+            200: {
+                headers: {
+                    "RateLimit-Limit": components["headers"]["RateLimit-Limit"];
+                    "RateLimit-Remaining": components["headers"]["RateLimit-Remaining"];
+                    "RateLimit-Reset": components["headers"]["RateLimit-Reset"];
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        data: {
+                            like: {
+                                /** Format: uuid */
+                                creatorId: string;
+                                username: string;
+                                displayName: string;
+                            };
+                            items: components["schemas"]["SimilarCreator"][];
+                        };
+                    };
+                };
+            };
+            429: components["responses"]["Error"];
+            default: components["responses"]["Error"];
+        };
+    };
+    "creator_fields.list": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Success */
+            200: {
+                headers: {
+                    "RateLimit-Limit": components["headers"]["RateLimit-Limit"];
+                    "RateLimit-Remaining": components["headers"]["RateLimit-Remaining"];
+                    "RateLimit-Reset": components["headers"]["RateLimit-Reset"];
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        data: components["schemas"]["CreatorField"][];
+                    };
+                };
+            };
+            429: components["responses"]["Error"];
+            default: components["responses"]["Error"];
+        };
+    };
+    "creator_fields.set": {
+        parameters: {
+            query?: {
+                /** @description Validate and answer as the real call would, changing nothing. The response carries `X-Dry-Run: true` and status 200. */
+                dry_run?: components["parameters"]["DryRun"];
+            };
+            header?: {
+                /** @description Any unique string. Repeating the call with the same key and input within 24 hours returns the first result (with `Idempotency-Replayed: true`) instead of acting again; the same key with a different input is a 409. */
+                "Idempotency-Key"?: components["parameters"]["IdempotencyKey"];
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": {
+                    definitions: {
+                        id?: string;
+                        label: string;
+                        /** @enum {string} */
+                        type: "text" | "number" | "date";
+                    }[];
+                };
+            };
+        };
+        responses: {
+            /** @description Success */
+            200: {
+                headers: {
+                    "RateLimit-Limit": components["headers"]["RateLimit-Limit"];
+                    "RateLimit-Remaining": components["headers"]["RateLimit-Remaining"];
+                    "RateLimit-Reset": components["headers"]["RateLimit-Reset"];
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        data: components["schemas"]["CreatorField"][];
+                    };
+                };
+            };
+            429: components["responses"]["Error"];
+            default: components["responses"]["Error"];
+        };
+    };
+    "creator_tasks.list": {
+        parameters: {
+            query?: {
+                creatorId?: string;
+                open?: boolean;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Success */
+            200: {
+                headers: {
+                    "RateLimit-Limit": components["headers"]["RateLimit-Limit"];
+                    "RateLimit-Remaining": components["headers"]["RateLimit-Remaining"];
+                    "RateLimit-Reset": components["headers"]["RateLimit-Reset"];
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        data: components["schemas"]["CreatorTaskWithCreator"][];
+                    };
+                };
+            };
+            429: components["responses"]["Error"];
+            default: components["responses"]["Error"];
+        };
+    };
+    "creator_tasks.create": {
+        parameters: {
+            query?: {
+                /** @description Validate and answer as the real call would, changing nothing. The response carries `X-Dry-Run: true` and status 200. */
+                dry_run?: components["parameters"]["DryRun"];
+            };
+            header?: {
+                /** @description Any unique string. Repeating the call with the same key and input within 24 hours returns the first result (with `Idempotency-Replayed: true`) instead of acting again; the same key with a different input is a 409. */
+                "Idempotency-Key"?: components["parameters"]["IdempotencyKey"];
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": {
+                    /** Format: uuid */
+                    creatorId: string;
+                    title: string;
+                    /** Format: date-time */
+                    dueAt?: string;
+                    /**
+                     * Format: uuid
+                     * @description A member of the organization; absent: you
+                     */
+                    assigneeUserId?: string;
+                };
+            };
+        };
+        responses: {
+            /** @description Success */
+            201: {
+                headers: {
+                    "RateLimit-Limit": components["headers"]["RateLimit-Limit"];
+                    "RateLimit-Remaining": components["headers"]["RateLimit-Remaining"];
+                    "RateLimit-Reset": components["headers"]["RateLimit-Reset"];
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        data: components["schemas"]["CreatorTask"];
+                    };
+                };
+            };
+            429: components["responses"]["Error"];
+            default: components["responses"]["Error"];
+        };
+    };
+    "creator_tasks.delete": {
+        parameters: {
+            query?: {
+                /** @description Validate and answer as the real call would, changing nothing. The response carries `X-Dry-Run: true` and status 200. */
+                dry_run?: components["parameters"]["DryRun"];
+            };
+            header?: {
+                /** @description Any unique string. Repeating the call with the same key and input within 24 hours returns the first result (with `Idempotency-Replayed: true`) instead of acting again; the same key with a different input is a 409. */
+                "Idempotency-Key"?: components["parameters"]["IdempotencyKey"];
+            };
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Success */
+            200: {
+                headers: {
+                    "RateLimit-Limit": components["headers"]["RateLimit-Limit"];
+                    "RateLimit-Remaining": components["headers"]["RateLimit-Remaining"];
+                    "RateLimit-Reset": components["headers"]["RateLimit-Reset"];
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        data: {
+                            /** @constant */
+                            deleted: true;
+                        };
+                    };
+                };
+            };
+            429: components["responses"]["Error"];
+            default: components["responses"]["Error"];
+        };
+    };
+    "creator_tasks.update": {
+        parameters: {
+            query?: {
+                /** @description Validate and answer as the real call would, changing nothing. The response carries `X-Dry-Run: true` and status 200. */
+                dry_run?: components["parameters"]["DryRun"];
+            };
+            header?: {
+                /** @description Any unique string. Repeating the call with the same key and input within 24 hours returns the first result (with `Idempotency-Replayed: true`) instead of acting again; the same key with a different input is a 409. */
+                "Idempotency-Key"?: components["parameters"]["IdempotencyKey"];
+            };
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: {
+            content: {
+                "application/json": {
+                    title?: string;
+                    dueAt?: string | null;
+                    assigneeUserId?: string | null;
+                    done?: boolean;
+                };
+            };
+        };
+        responses: {
+            /** @description Success */
+            200: {
+                headers: {
+                    "RateLimit-Limit": components["headers"]["RateLimit-Limit"];
+                    "RateLimit-Remaining": components["headers"]["RateLimit-Remaining"];
+                    "RateLimit-Reset": components["headers"]["RateLimit-Reset"];
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        data: components["schemas"]["CreatorTask"];
+                    };
+                };
+            };
+            429: components["responses"]["Error"];
+            default: components["responses"]["Error"];
+        };
+    };
+    "creators.export": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Success */
+            200: {
+                headers: {
+                    "RateLimit-Limit": components["headers"]["RateLimit-Limit"];
+                    "RateLimit-Remaining": components["headers"]["RateLimit-Remaining"];
+                    "RateLimit-Reset": components["headers"]["RateLimit-Reset"];
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        data: {
+                            csv: string;
+                        };
+                    };
+                };
+            };
+            429: components["responses"]["Error"];
+            default: components["responses"]["Error"];
+        };
+    };
+    "creators.import": {
+        parameters: {
+            query?: {
+                /** @description Validate and answer as the real call would, changing nothing. The response carries `X-Dry-Run: true` and status 200. */
+                dry_run?: components["parameters"]["DryRun"];
+            };
+            header?: {
+                /** @description Any unique string. Repeating the call with the same key and input within 24 hours returns the first result (with `Idempotency-Replayed: true`) instead of acting again; the same key with a different input is a 409. */
+                "Idempotency-Key"?: components["parameters"]["IdempotencyKey"];
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": {
+                    /** @description The CSV text */
+                    content: string;
+                };
+            };
+        };
+        responses: {
+            /** @description Success */
+            200: {
+                headers: {
+                    "RateLimit-Limit": components["headers"]["RateLimit-Limit"];
+                    "RateLimit-Remaining": components["headers"]["RateLimit-Remaining"];
+                    "RateLimit-Reset": components["headers"]["RateLimit-Reset"];
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        data: {
+                            updated: number;
+                            unmatched: {
+                                /** @description As a spreadsheet numbers it: the header is row 1 */
+                                row: number;
+                                reason: string;
+                            }[];
+                        };
                     };
                 };
             };
@@ -11132,7 +16655,10 @@ export interface operations {
     };
     "rules.create": {
         parameters: {
-            query?: never;
+            query?: {
+                /** @description Validate and answer as the real call would, changing nothing. The response carries `X-Dry-Run: true` and status 200. */
+                dry_run?: components["parameters"]["DryRun"];
+            };
             header?: {
                 /** @description Any unique string. Repeating the call with the same key and input within 24 hours returns the first result (with `Idempotency-Replayed: true`) instead of acting again; the same key with a different input is a 409. */
                 "Idempotency-Key"?: components["parameters"]["IdempotencyKey"];
@@ -11174,7 +16700,10 @@ export interface operations {
     };
     "rules.delete": {
         parameters: {
-            query?: never;
+            query?: {
+                /** @description Validate and answer as the real call would, changing nothing. The response carries `X-Dry-Run: true` and status 200. */
+                dry_run?: components["parameters"]["DryRun"];
+            };
             header?: {
                 /** @description Any unique string. Repeating the call with the same key and input within 24 hours returns the first result (with `Idempotency-Replayed: true`) instead of acting again; the same key with a different input is a 409. */
                 "Idempotency-Key"?: components["parameters"]["IdempotencyKey"];
@@ -11209,7 +16738,10 @@ export interface operations {
     };
     "rules.update": {
         parameters: {
-            query?: never;
+            query?: {
+                /** @description Validate and answer as the real call would, changing nothing. The response carries `X-Dry-Run: true` and status 200. */
+                dry_run?: components["parameters"]["DryRun"];
+            };
             header?: {
                 /** @description Any unique string. Repeating the call with the same key and input within 24 hours returns the first result (with `Idempotency-Replayed: true`) instead of acting again; the same key with a different input is a 409. */
                 "Idempotency-Key"?: components["parameters"]["IdempotencyKey"];
@@ -11305,7 +16837,7 @@ export interface operations {
                      */
                     url: string;
                     /** @description Only these event types; all when absent */
-                    events?: ("campaign.created" | "campaign.published" | "campaign.status_changed" | "campaign.budget_threshold" | "campaign.topup_failed" | "invoice.issued" | "invoice.paid" | "invoice.overdue" | "creator.invited" | "creator.applied" | "creator.approved" | "creator.rejected" | "participation.activated" | "participation.suspended" | "draft.submitted" | "draft.decided" | "publication.submitted" | "publication.verified" | "publication.rejected" | "publication.metrics.updated" | "referral.link.created" | "conversion.recorded" | "commission.approved" | "commission.reversed" | "earning.created" | "payout.requested" | "payout.completed" | "payout.failed" | "order.requested" | "order.accepted" | "order.declined" | "order.delivered" | "order.revision_requested" | "order.completed" | "order.cancelled" | "review.created" | "fraud.alert_opened" | "dispute.opened" | "dispute.resolved")[];
+                    events?: ("campaign.created" | "campaign.updated" | "campaign.published" | "campaign.status_changed" | "campaign.paused" | "campaign.terms_changed" | "campaign.budget_threshold" | "campaign.budget_low" | "campaign.topup_failed" | "invoice.issued" | "invoice.paid" | "invoice.overdue" | "creator.invited" | "creator.applied" | "application.scored" | "creator.approved" | "creator.rejected" | "creator.waitlisted" | "participation.activated" | "participation.suspended" | "participation.quota_reminder" | "draft.submitted" | "draft.decided" | "draft.sla_warning" | "publication.submitted" | "publication.verified" | "publication.rejected" | "publication.metrics.updated" | "publication.top_performer" | "publication.ad_code_reminder" | "referral.link.created" | "conversion.recorded" | "commission.approved" | "commission.reversed" | "earning.created" | "payout.requested" | "payout.completed" | "payout.failed" | "order.requested" | "order.accepted" | "order.declined" | "order.delivered" | "order.revision_requested" | "order.completed" | "order.cancelled" | "review.created" | "fraud.alert_opened" | "dispute.opened" | "dispute.resolved" | "social_account.verification_lapsed")[];
                 };
             };
         };
@@ -11330,7 +16862,10 @@ export interface operations {
     };
     "webhooks.delete": {
         parameters: {
-            query?: never;
+            query?: {
+                /** @description Validate and answer as the real call would, changing nothing. The response carries `X-Dry-Run: true` and status 200. */
+                dry_run?: components["parameters"]["DryRun"];
+            };
             header?: {
                 /** @description Any unique string. Repeating the call with the same key and input within 24 hours returns the first result (with `Idempotency-Replayed: true`) instead of acting again; the same key with a different input is a 409. */
                 "Idempotency-Key"?: components["parameters"]["IdempotencyKey"];
@@ -11365,7 +16900,10 @@ export interface operations {
     };
     "webhooks.update": {
         parameters: {
-            query?: never;
+            query?: {
+                /** @description Validate and answer as the real call would, changing nothing. The response carries `X-Dry-Run: true` and status 200. */
+                dry_run?: components["parameters"]["DryRun"];
+            };
             header?: {
                 /** @description Any unique string. Repeating the call with the same key and input within 24 hours returns the first result (with `Idempotency-Replayed: true`) instead of acting again; the same key with a different input is a 409. */
                 "Idempotency-Key"?: components["parameters"]["IdempotencyKey"];
@@ -11380,7 +16918,7 @@ export interface operations {
                 "application/json": {
                     /** Format: uri */
                     url?: string;
-                    events?: ("campaign.created" | "campaign.published" | "campaign.status_changed" | "campaign.budget_threshold" | "campaign.topup_failed" | "invoice.issued" | "invoice.paid" | "invoice.overdue" | "creator.invited" | "creator.applied" | "creator.approved" | "creator.rejected" | "participation.activated" | "participation.suspended" | "draft.submitted" | "draft.decided" | "publication.submitted" | "publication.verified" | "publication.rejected" | "publication.metrics.updated" | "referral.link.created" | "conversion.recorded" | "commission.approved" | "commission.reversed" | "earning.created" | "payout.requested" | "payout.completed" | "payout.failed" | "order.requested" | "order.accepted" | "order.declined" | "order.delivered" | "order.revision_requested" | "order.completed" | "order.cancelled" | "review.created" | "fraud.alert_opened" | "dispute.opened" | "dispute.resolved")[];
+                    events?: ("campaign.created" | "campaign.updated" | "campaign.published" | "campaign.status_changed" | "campaign.paused" | "campaign.terms_changed" | "campaign.budget_threshold" | "campaign.budget_low" | "campaign.topup_failed" | "invoice.issued" | "invoice.paid" | "invoice.overdue" | "creator.invited" | "creator.applied" | "application.scored" | "creator.approved" | "creator.rejected" | "creator.waitlisted" | "participation.activated" | "participation.suspended" | "participation.quota_reminder" | "draft.submitted" | "draft.decided" | "draft.sla_warning" | "publication.submitted" | "publication.verified" | "publication.rejected" | "publication.metrics.updated" | "publication.top_performer" | "publication.ad_code_reminder" | "referral.link.created" | "conversion.recorded" | "commission.approved" | "commission.reversed" | "earning.created" | "payout.requested" | "payout.completed" | "payout.failed" | "order.requested" | "order.accepted" | "order.declined" | "order.delivered" | "order.revision_requested" | "order.completed" | "order.cancelled" | "review.created" | "fraud.alert_opened" | "dispute.opened" | "dispute.resolved" | "social_account.verification_lapsed")[];
                     enabled?: boolean;
                 };
             };
@@ -11655,7 +17193,7 @@ export interface operations {
                     platform: "tiktok" | "instagram" | "youtube" | "facebook" | "x";
                     /**
                      * Format: uri
-                     * @description Any address: nothing is fetched
+                     * @description Any address. Where it is a video file at a public https address, it is fetched once: its frames are kept to compare the post with, and what is said in it is checked against the brief
                      */
                     url: string;
                     caption?: string;
@@ -11712,6 +17250,11 @@ export interface operations {
                      * @description The approved draft this clip was made from; when absent, the creator's newest approved draft without a post is used
                      */
                     draftId?: string;
+                    /**
+                     * Format: uri
+                     * @description The video as it was posted, a file at a public https address: its frames and what is said in it are compared with the approved draft (`postMatch` on the draft). Post a different video than the approved one to see the clip held
+                     */
+                    videoUrl?: string;
                 };
             };
         };
@@ -11752,13 +17295,24 @@ export interface operations {
                             verifiedAt: string | null;
                             lastSyncedAt: string | null;
                             syncError: string | null;
-                            /** @description Which of the brief's angles the clip takes, when the creator said */
+                            /** @description The id of the brief's angle the clip takes (`brief.angles[].id`), when the creator said, at submission or on the draft it was made from */
                             angle: string | null;
                             /** @description The creator's authorization to run the clip as a paid ad (a TikTok Spark Ads code, a Meta partnership ad code), in a campaign whose `config.rights.paidAds` is on */
                             adCode: string | null;
                             adCodeAt: string | null;
+                            /** @description When the platform stops honouring the ad code, where the creator said */
+                            adCodeExpiresAt: string | null;
+                            /** @description When a member marked the ad code as put into an ad (publications.ad_code.mark_used) */
+                            adCodeUsedAt: string | null;
+                            /** @description When the creator was reminded that the clip has no ad code yet; sent once */
+                            adCodeRemindedAt: string | null;
+                            /** @description The hook of that angle's library the clip opens with, when the creator said */
+                            hook: string | null;
+                            approvedViews: number | null;
+                            termsVersion: number | null;
                             /** @description The earlier publication this is the same video as (by the same creator on another account, or by another creator in the campaign). The first post of a video counts; a later one waits in `pending_verification` with a `duplicate_clip` fraud alert until a reviewer decides. Detected where the platform publishes pictures of the video (YouTube) */
                             duplicateOfId: string | null;
+                            topPerformerAt: string | null;
                         };
                     };
                 };
@@ -11824,13 +17378,24 @@ export interface operations {
                             verifiedAt: string | null;
                             lastSyncedAt: string | null;
                             syncError: string | null;
-                            /** @description Which of the brief's angles the clip takes, when the creator said */
+                            /** @description The id of the brief's angle the clip takes (`brief.angles[].id`), when the creator said, at submission or on the draft it was made from */
                             angle: string | null;
                             /** @description The creator's authorization to run the clip as a paid ad (a TikTok Spark Ads code, a Meta partnership ad code), in a campaign whose `config.rights.paidAds` is on */
                             adCode: string | null;
                             adCodeAt: string | null;
+                            /** @description When the platform stops honouring the ad code, where the creator said */
+                            adCodeExpiresAt: string | null;
+                            /** @description When a member marked the ad code as put into an ad (publications.ad_code.mark_used) */
+                            adCodeUsedAt: string | null;
+                            /** @description When the creator was reminded that the clip has no ad code yet; sent once */
+                            adCodeRemindedAt: string | null;
+                            /** @description The hook of that angle's library the clip opens with, when the creator said */
+                            hook: string | null;
+                            approvedViews: number | null;
+                            termsVersion: number | null;
                             /** @description The earlier publication this is the same video as (by the same creator on another account, or by another creator in the campaign). The first post of a video counts; a later one waits in `pending_verification` with a `duplicate_clip` fraud alert until a reviewer decides. Detected where the platform publishes pictures of the video (YouTube) */
                             duplicateOfId: string | null;
+                            topPerformerAt: string | null;
                         };
                     };
                 };
@@ -11874,7 +17439,10 @@ export interface operations {
     };
     "assets.create": {
         parameters: {
-            query?: never;
+            query?: {
+                /** @description Validate and answer as the real call would, changing nothing. The response carries `X-Dry-Run: true` and status 200. */
+                dry_run?: components["parameters"]["DryRun"];
+            };
             header?: {
                 /** @description Any unique string. Repeating the call with the same key and input within 24 hours returns the first result (with `Idempotency-Replayed: true`) instead of acting again; the same key with a different input is a 409. */
                 "Idempotency-Key"?: components["parameters"]["IdempotencyKey"];
@@ -11902,6 +17470,10 @@ export interface operations {
                     usageNotes?: string | null;
                     /** @description The campaign the asset belongs to; null keeps it in the organization's library */
                     campaignId?: string | null;
+                    /** @description The id of one of the campaign's brief angles: the asset is part of that angle's kit, and creators who pick the angle get it. Null: for every angle. Needs `campaignId` */
+                    angleId?: string | null;
+                    /** @description The platform the asset is cut for (a 9:16 cut for TikTok, a 16:9 one for YouTube); null: for any */
+                    platform?: ("tiktok" | "instagram" | "youtube" | "facebook" | "x") | null;
                 };
             };
         };
@@ -11965,7 +17537,10 @@ export interface operations {
     };
     "assets.delete": {
         parameters: {
-            query?: never;
+            query?: {
+                /** @description Validate and answer as the real call would, changing nothing. The response carries `X-Dry-Run: true` and status 200. */
+                dry_run?: components["parameters"]["DryRun"];
+            };
             header?: {
                 /** @description Any unique string. Repeating the call with the same key and input within 24 hours returns the first result (with `Idempotency-Replayed: true`) instead of acting again; the same key with a different input is a 409. */
                 "Idempotency-Key"?: components["parameters"]["IdempotencyKey"];
@@ -12000,7 +17575,10 @@ export interface operations {
     };
     "assets.update": {
         parameters: {
-            query?: never;
+            query?: {
+                /** @description Validate and answer as the real call would, changing nothing. The response carries `X-Dry-Run: true` and status 200. */
+                dry_run?: components["parameters"]["DryRun"];
+            };
             header?: {
                 /** @description Any unique string. Repeating the call with the same key and input within 24 hours returns the first result (with `Idempotency-Replayed: true`) instead of acting again; the same key with a different input is a 409. */
                 "Idempotency-Key"?: components["parameters"]["IdempotencyKey"];
@@ -12030,6 +17608,10 @@ export interface operations {
                     usageNotes?: string | null;
                     /** @description The campaign the asset belongs to; null keeps it in the organization's library */
                     campaignId?: string | null;
+                    /** @description The id of one of the campaign's brief angles: the asset is part of that angle's kit, and creators who pick the angle get it. Null: for every angle. Needs `campaignId` */
+                    angleId?: string | null;
+                    /** @description The platform the asset is cut for (a 9:16 cut for TikTok, a 16:9 one for YouTube); null: for any */
+                    platform?: ("tiktok" | "instagram" | "youtube" | "facebook" | "x") | null;
                 };
             };
         };
@@ -12084,7 +17666,10 @@ export interface operations {
     };
     "conversations.start": {
         parameters: {
-            query?: never;
+            query?: {
+                /** @description Validate and answer as the real call would, changing nothing. The response carries `X-Dry-Run: true` and status 200. */
+                dry_run?: components["parameters"]["DryRun"];
+            };
             header?: {
                 /** @description Any unique string. Repeating the call with the same key and input within 24 hours returns the first result (with `Idempotency-Replayed: true`) instead of acting again; the same key with a different input is a 409. */
                 "Idempotency-Key"?: components["parameters"]["IdempotencyKey"];
@@ -12211,7 +17796,10 @@ export interface operations {
     };
     "conversations.mark_read": {
         parameters: {
-            query?: never;
+            query?: {
+                /** @description Validate and answer as the real call would, changing nothing. The response carries `X-Dry-Run: true` and status 200. */
+                dry_run?: components["parameters"]["DryRun"];
+            };
             header?: {
                 /** @description Any unique string. Repeating the call with the same key and input within 24 hours returns the first result (with `Idempotency-Replayed: true`) instead of acting again; the same key with a different input is a 409. */
                 "Idempotency-Key"?: components["parameters"]["IdempotencyKey"];
@@ -12246,7 +17834,10 @@ export interface operations {
     };
     "conversations.block": {
         parameters: {
-            query?: never;
+            query?: {
+                /** @description Validate and answer as the real call would, changing nothing. The response carries `X-Dry-Run: true` and status 200. */
+                dry_run?: components["parameters"]["DryRun"];
+            };
             header?: {
                 /** @description Any unique string. Repeating the call with the same key and input within 24 hours returns the first result (with `Idempotency-Replayed: true`) instead of acting again; the same key with a different input is a 409. */
                 "Idempotency-Key"?: components["parameters"]["IdempotencyKey"];
@@ -12286,7 +17877,10 @@ export interface operations {
     };
     "conversations.report": {
         parameters: {
-            query?: never;
+            query?: {
+                /** @description Validate and answer as the real call would, changing nothing. The response carries `X-Dry-Run: true` and status 200. */
+                dry_run?: components["parameters"]["DryRun"];
+            };
             header?: {
                 /** @description Any unique string. Repeating the call with the same key and input within 24 hours returns the first result (with `Idempotency-Replayed: true`) instead of acting again; the same key with a different input is a 409. */
                 "Idempotency-Key"?: components["parameters"]["IdempotencyKey"];
@@ -12354,7 +17948,10 @@ export interface operations {
     };
     "replies.create": {
         parameters: {
-            query?: never;
+            query?: {
+                /** @description Validate and answer as the real call would, changing nothing. The response carries `X-Dry-Run: true` and status 200. */
+                dry_run?: components["parameters"]["DryRun"];
+            };
             header?: {
                 /** @description Any unique string. Repeating the call with the same key and input within 24 hours returns the first result (with `Idempotency-Replayed: true`) instead of acting again; the same key with a different input is a 409. */
                 "Idempotency-Key"?: components["parameters"]["IdempotencyKey"];
@@ -12391,7 +17988,10 @@ export interface operations {
     };
     "replies.update": {
         parameters: {
-            query?: never;
+            query?: {
+                /** @description Validate and answer as the real call would, changing nothing. The response carries `X-Dry-Run: true` and status 200. */
+                dry_run?: components["parameters"]["DryRun"];
+            };
             header?: {
                 /** @description Any unique string. Repeating the call with the same key and input within 24 hours returns the first result (with `Idempotency-Replayed: true`) instead of acting again; the same key with a different input is a 409. */
                 "Idempotency-Key"?: components["parameters"]["IdempotencyKey"];
@@ -12430,7 +18030,10 @@ export interface operations {
     };
     "replies.delete": {
         parameters: {
-            query?: never;
+            query?: {
+                /** @description Validate and answer as the real call would, changing nothing. The response carries `X-Dry-Run: true` and status 200. */
+                dry_run?: components["parameters"]["DryRun"];
+            };
             header?: {
                 /** @description Any unique string. Repeating the call with the same key and input within 24 hours returns the first result (with `Idempotency-Replayed: true`) instead of acting again; the same key with a different input is a 409. */
                 "Idempotency-Key"?: components["parameters"]["IdempotencyKey"];
@@ -12682,7 +18285,10 @@ export interface operations {
     };
     "orders.request_revision": {
         parameters: {
-            query?: never;
+            query?: {
+                /** @description Validate and answer as the real call would, changing nothing. The response carries `X-Dry-Run: true` and status 200. */
+                dry_run?: components["parameters"]["DryRun"];
+            };
             header?: {
                 /** @description Any unique string. Repeating the call with the same key and input within 24 hours returns the first result (with `Idempotency-Replayed: true`) instead of acting again; the same key with a different input is a 409. */
                 "Idempotency-Key"?: components["parameters"]["IdempotencyKey"];
@@ -12783,7 +18389,10 @@ export interface operations {
     };
     "reviews.create": {
         parameters: {
-            query?: never;
+            query?: {
+                /** @description Validate and answer as the real call would, changing nothing. The response carries `X-Dry-Run: true` and status 200. */
+                dry_run?: components["parameters"]["DryRun"];
+            };
             header?: {
                 /** @description Any unique string. Repeating the call with the same key and input within 24 hours returns the first result (with `Idempotency-Replayed: true`) instead of acting again; the same key with a different input is a 409. */
                 "Idempotency-Key"?: components["parameters"]["IdempotencyKey"];
@@ -12827,7 +18436,10 @@ export interface operations {
     };
     "reviews.report": {
         parameters: {
-            query?: never;
+            query?: {
+                /** @description Validate and answer as the real call would, changing nothing. The response carries `X-Dry-Run: true` and status 200. */
+                dry_run?: components["parameters"]["DryRun"];
+            };
             header?: {
                 /** @description Any unique string. Repeating the call with the same key and input within 24 hours returns the first result (with `Idempotency-Replayed: true`) instead of acting again; the same key with a different input is a 409. */
                 "Idempotency-Key"?: components["parameters"]["IdempotencyKey"];
@@ -12898,7 +18510,10 @@ export interface operations {
     };
     "notifications.mark_read": {
         parameters: {
-            query?: never;
+            query?: {
+                /** @description Validate and answer as the real call would, changing nothing. The response carries `X-Dry-Run: true` and status 200. */
+                dry_run?: components["parameters"]["DryRun"];
+            };
             header?: {
                 /** @description Any unique string. Repeating the call with the same key and input within 24 hours returns the first result (with `Idempotency-Replayed: true`) instead of acting again; the same key with a different input is a 409. */
                 "Idempotency-Key"?: components["parameters"]["IdempotencyKey"];
@@ -12963,7 +18578,10 @@ export interface operations {
     };
     "organization.update": {
         parameters: {
-            query?: never;
+            query?: {
+                /** @description Validate and answer as the real call would, changing nothing. The response carries `X-Dry-Run: true` and status 200. */
+                dry_run?: components["parameters"]["DryRun"];
+            };
             header?: {
                 /** @description Any unique string. Repeating the call with the same key and input within 24 hours returns the first result (with `Idempotency-Replayed: true`) instead of acting again; the same key with a different input is a 409. */
                 "Idempotency-Key"?: components["parameters"]["IdempotencyKey"];
@@ -13005,7 +18623,10 @@ export interface operations {
     };
     "organization.page.update": {
         parameters: {
-            query?: never;
+            query?: {
+                /** @description Validate and answer as the real call would, changing nothing. The response carries `X-Dry-Run: true` and status 200. */
+                dry_run?: components["parameters"]["DryRun"];
+            };
             header?: {
                 /** @description Any unique string. Repeating the call with the same key and input within 24 hours returns the first result (with `Idempotency-Replayed: true`) instead of acting again; the same key with a different input is a 409. */
                 "Idempotency-Key"?: components["parameters"]["IdempotencyKey"];
@@ -13016,6 +18637,8 @@ export interface operations {
         requestBody?: {
             content: {
                 "application/json": {
+                    /** @description The company's address: the page is at /companies/<slug> and at the short /<slug>. Lowercase letters, digits and hyphens, 2 to 48 characters, not a name Click Ambassador uses itself (`invalid`) or another company has (`conflict`). The old address redirects to the new one for good and stays reserved for this organization (`previousSlugs`) */
+                    slug?: string;
                     tagline?: string | null;
                     description?: string | null;
                     industry?: string | null;
@@ -13032,6 +18655,103 @@ export interface operations {
                         url: string;
                     }[];
                     featuredCampaignId?: string | null;
+                    sections?: {
+                        /**
+                         * @description Sections in the order the page shows them; ones left out follow in the usual order
+                         * @default []
+                         */
+                        order?: ("campaigns" | "about" | "values" | "results" | "creators" | "gallery" | "faq" | "press" | "guidelines" | "contact")[];
+                        /**
+                         * @description Sections the page leaves out. `campaigns` is always shown
+                         * @default []
+                         */
+                        hidden?: ("campaigns" | "about" | "values" | "results" | "creators" | "gallery" | "faq" | "press" | "guidelines" | "contact")[];
+                    } | null;
+                    about?: string | null;
+                    values?: {
+                        /** @enum {string} */
+                        icon: "dollar" | "bolt" | "clock" | "shield" | "heart" | "star" | "users" | "chart" | "message" | "globe";
+                        title: string;
+                        text: string;
+                    }[] | null;
+                    faq?: {
+                        question: string;
+                        answer: string;
+                    }[] | null;
+                    gallery?: {
+                        /**
+                         * @default image
+                         * @enum {string}
+                         */
+                        type?: "image" | "video";
+                        /**
+                         * Format: uri
+                         * @description An address you host, or the `url` assets.upload_url returned. A video: an uploaded file, or a YouTube or TikTok link
+                         */
+                        url: string;
+                        caption?: string;
+                    }[] | null;
+                    press?: {
+                        name: string;
+                        /** Format: uri */
+                        url: string;
+                        /** Format: uri */
+                        logoUrl?: string;
+                    }[] | null;
+                    contact?: {
+                        /** @description Like Email or Discord */
+                        label: string;
+                        /** @description An email address or a link */
+                        value: string;
+                    }[] | null;
+                    featuredCampaignIds?: string[] | null;
+                    stats?: ("totalPaid" | "clipsVerified" | "averageCpm" | "payoutDays" | "draftSla")[] | null;
+                    videoUrl?: string | null;
+                    secondaryColor?: string | null;
+                    logoDarkUrl?: string | null;
+                    coverMobileUrl?: string | null;
+                    theme?: {
+                        /**
+                         * @description Corners of the page's buttons: rounded, pill or square
+                         * @default rounded
+                         * @enum {string}
+                         */
+                        buttons?: "rounded" | "pill" | "square";
+                        /**
+                         * @description How the page's headings are set in the one font the site ships: heavy (extra bold), medium (semibold) or caps (capitals)
+                         * @default heavy
+                         * @enum {string}
+                         */
+                        headings?: "heavy" | "medium" | "caps";
+                    } | null;
+                    coverFocus?: {
+                        x: number;
+                        y: number;
+                    } | null;
+                    seo?: {
+                        title?: string;
+                        description?: string;
+                        /**
+                         * Format: uri
+                         * @description The picture a shared link shows; the cover otherwise
+                         */
+                        imageUrl?: string;
+                        /**
+                         * @description Asks search engines not to list the company page
+                         * @default false
+                         */
+                        noindex?: boolean;
+                    } | null;
+                    guidelines?: {
+                        /** @default [] */
+                        dos?: string[];
+                        /** @default [] */
+                        donts?: string[];
+                        /** @default [] */
+                        approvedClaims?: string[];
+                        /** @default [] */
+                        bannedClaims?: string[];
+                    } | null;
                 };
             };
         };
@@ -13047,6 +18767,123 @@ export interface operations {
                 content: {
                     "application/json": {
                         data: components["schemas"]["Organization"];
+                    };
+                };
+            };
+            429: components["responses"]["Error"];
+            default: components["responses"]["Error"];
+        };
+    };
+    "organization.page.sources": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Success */
+            200: {
+                headers: {
+                    "RateLimit-Limit": components["headers"]["RateLimit-Limit"];
+                    "RateLimit-Remaining": components["headers"]["RateLimit-Remaining"];
+                    "RateLimit-Reset": components["headers"]["RateLimit-Reset"];
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        data: components["schemas"]["PageSource"][];
+                    };
+                };
+            };
+            429: components["responses"]["Error"];
+            default: components["responses"]["Error"];
+        };
+    };
+    "organization.page.analytics": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Success */
+            200: {
+                headers: {
+                    "RateLimit-Limit": components["headers"]["RateLimit-Limit"];
+                    "RateLimit-Remaining": components["headers"]["RateLimit-Remaining"];
+                    "RateLimit-Reset": components["headers"]["RateLimit-Reset"];
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        data: components["schemas"]["PageAnalytics"];
+                    };
+                };
+            };
+            429: components["responses"]["Error"];
+            default: components["responses"]["Error"];
+        };
+    };
+    "organization.verification.start": {
+        parameters: {
+            query?: {
+                /** @description Validate and answer as the real call would, changing nothing. The response carries `X-Dry-Run: true` and status 200. */
+                dry_run?: components["parameters"]["DryRun"];
+            };
+            header?: {
+                /** @description Any unique string. Repeating the call with the same key and input within 24 hours returns the first result (with `Idempotency-Replayed: true`) instead of acting again; the same key with a different input is a 409. */
+                "Idempotency-Key"?: components["parameters"]["IdempotencyKey"];
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Success */
+            200: {
+                headers: {
+                    "RateLimit-Limit": components["headers"]["RateLimit-Limit"];
+                    "RateLimit-Remaining": components["headers"]["RateLimit-Remaining"];
+                    "RateLimit-Reset": components["headers"]["RateLimit-Reset"];
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        data: components["schemas"]["VerificationRecord"];
+                    };
+                };
+            };
+            429: components["responses"]["Error"];
+            default: components["responses"]["Error"];
+        };
+    };
+    "organization.verification.check": {
+        parameters: {
+            query?: never;
+            header?: {
+                /** @description Any unique string. Repeating the call with the same key and input within 24 hours returns the first result (with `Idempotency-Replayed: true`) instead of acting again; the same key with a different input is a 409. */
+                "Idempotency-Key"?: components["parameters"]["IdempotencyKey"];
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Success */
+            200: {
+                headers: {
+                    "RateLimit-Limit": components["headers"]["RateLimit-Limit"];
+                    "RateLimit-Remaining": components["headers"]["RateLimit-Remaining"];
+                    "RateLimit-Reset": components["headers"]["RateLimit-Reset"];
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        data: components["schemas"]["OrganizationVerification"];
                     };
                 };
             };
@@ -13083,7 +18920,10 @@ export interface operations {
     };
     "organization.campaign_defaults.update": {
         parameters: {
-            query?: never;
+            query?: {
+                /** @description Validate and answer as the real call would, changing nothing. The response carries `X-Dry-Run: true` and status 200. */
+                dry_run?: components["parameters"]["DryRun"];
+            };
             header?: {
                 /** @description Any unique string. Repeating the call with the same key and input within 24 hours returns the first result (with `Idempotency-Replayed: true`) instead of acting again; the same key with a different input is a 409. */
                 "Idempotency-Key"?: components["parameters"]["IdempotencyKey"];
@@ -13169,7 +19009,10 @@ export interface operations {
     };
     "organization.ai_key.remove": {
         parameters: {
-            query?: never;
+            query?: {
+                /** @description Validate and answer as the real call would, changing nothing. The response carries `X-Dry-Run: true` and status 200. */
+                dry_run?: components["parameters"]["DryRun"];
+            };
             header?: {
                 /** @description Any unique string. Repeating the call with the same key and input within 24 hours returns the first result (with `Idempotency-Replayed: true`) instead of acting again; the same key with a different input is a 409. */
                 "Idempotency-Key"?: components["parameters"]["IdempotencyKey"];
@@ -13228,7 +19071,10 @@ export interface operations {
     };
     "brands.create": {
         parameters: {
-            query?: never;
+            query?: {
+                /** @description Validate and answer as the real call would, changing nothing. The response carries `X-Dry-Run: true` and status 200. */
+                dry_run?: components["parameters"]["DryRun"];
+            };
             header?: {
                 /** @description Any unique string. Repeating the call with the same key and input within 24 hours returns the first result (with `Idempotency-Replayed: true`) instead of acting again; the same key with a different input is a 409. */
                 "Idempotency-Key"?: components["parameters"]["IdempotencyKey"];
@@ -13268,7 +19114,10 @@ export interface operations {
     };
     "brands.update": {
         parameters: {
-            query?: never;
+            query?: {
+                /** @description Validate and answer as the real call would, changing nothing. The response carries `X-Dry-Run: true` and status 200. */
+                dry_run?: components["parameters"]["DryRun"];
+            };
             header?: {
                 /** @description Any unique string. Repeating the call with the same key and input within 24 hours returns the first result (with `Idempotency-Replayed: true`) instead of acting again; the same key with a different input is a 409. */
                 "Idempotency-Key"?: components["parameters"]["IdempotencyKey"];
@@ -13310,7 +19159,10 @@ export interface operations {
     };
     "brands.delete": {
         parameters: {
-            query?: never;
+            query?: {
+                /** @description Validate and answer as the real call would, changing nothing. The response carries `X-Dry-Run: true` and status 200. */
+                dry_run?: components["parameters"]["DryRun"];
+            };
             header?: {
                 /** @description Any unique string. Repeating the call with the same key and input within 24 hours returns the first result (with `Idempotency-Replayed: true`) instead of acting again; the same key with a different input is a 409. */
                 "Idempotency-Key"?: components["parameters"]["IdempotencyKey"];
@@ -13570,6 +19422,7 @@ export interface operations {
                     preferredPlatforms?: ("tiktok" | "instagram" | "youtube" | "facebook" | "x")[];
                     creatorTypes?: ("clipper" | "influencer" | "affiliate" | "ambassador" | "ugc" | "publisher")[];
                     listedPublicly?: boolean;
+                    showcaseClips?: boolean;
                 };
             };
         };
@@ -13585,6 +19438,33 @@ export interface operations {
                 content: {
                     "application/json": {
                         data: components["schemas"]["CreatorProfile"];
+                    };
+                };
+            };
+            429: components["responses"]["Error"];
+            default: components["responses"]["Error"];
+        };
+    };
+    "profile.referrals.get": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Success */
+            200: {
+                headers: {
+                    "RateLimit-Limit": components["headers"]["RateLimit-Limit"];
+                    "RateLimit-Remaining": components["headers"]["RateLimit-Remaining"];
+                    "RateLimit-Reset": components["headers"]["RateLimit-Reset"];
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        data: components["schemas"]["CreatorReferrals"];
                     };
                 };
             };
@@ -13842,6 +19722,81 @@ export interface operations {
             cookie?: never;
         };
         requestBody?: never;
+        responses: {
+            /** @description Success */
+            200: {
+                headers: {
+                    "RateLimit-Limit": components["headers"]["RateLimit-Limit"];
+                    "RateLimit-Remaining": components["headers"]["RateLimit-Remaining"];
+                    "RateLimit-Reset": components["headers"]["RateLimit-Reset"];
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        data: {
+                            verified: boolean;
+                        };
+                    };
+                };
+            };
+            429: components["responses"]["Error"];
+            default: components["responses"]["Error"];
+        };
+    };
+    "social_accounts.message_code.send": {
+        parameters: {
+            query?: never;
+            header?: {
+                /** @description Any unique string. Repeating the call with the same key and input within 24 hours returns the first result (with `Idempotency-Replayed: true`) instead of acting again; the same key with a different input is a 409. */
+                "Idempotency-Key"?: components["parameters"]["IdempotencyKey"];
+            };
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Success */
+            200: {
+                headers: {
+                    "RateLimit-Limit": components["headers"]["RateLimit-Limit"];
+                    "RateLimit-Remaining": components["headers"]["RateLimit-Remaining"];
+                    "RateLimit-Reset": components["headers"]["RateLimit-Reset"];
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        data: {
+                            /** @constant */
+                            sent: true;
+                        };
+                    };
+                };
+            };
+            429: components["responses"]["Error"];
+            default: components["responses"]["Error"];
+        };
+    };
+    "social_accounts.message_code.confirm": {
+        parameters: {
+            query?: never;
+            header?: {
+                /** @description Any unique string. Repeating the call with the same key and input within 24 hours returns the first result (with `Idempotency-Replayed: true`) instead of acting again; the same key with a different input is a 409. */
+                "Idempotency-Key"?: components["parameters"]["IdempotencyKey"];
+            };
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": {
+                    code: string;
+                };
+            };
+        };
         responses: {
             /** @description Success */
             200: {
@@ -14452,7 +20407,9 @@ export interface operations {
     };
     "creator.campaigns.get": {
         parameters: {
-            query?: never;
+            query?: {
+                locale?: string;
+            };
             header?: never;
             path: {
                 id: string;
@@ -14481,7 +20438,10 @@ export interface operations {
     };
     "creator.campaigns.assets.list": {
         parameters: {
-            query?: never;
+            query?: {
+                angle?: string;
+                platform?: "tiktok" | "instagram" | "youtube" | "facebook" | "x";
+            };
             header?: never;
             path: {
                 id: string;
@@ -14533,6 +20493,8 @@ export interface operations {
                     answers?: {
                         [key: string]: string;
                     };
+                    /** @description The `?ref=` of the recruiting link the creator came by, kept on the participation as `source` */
+                    ref?: string;
                 };
             };
         };
@@ -14774,6 +20736,10 @@ export interface operations {
                      * @enum {string}
                      */
                     platform: "tiktok" | "instagram" | "youtube" | "facebook" | "x";
+                    /** @description Which of the brief's `angles` the clip will take, by id or name; the clip made from the draft takes it too, and earns at the angle's `cpmPercent` when it has one */
+                    angle?: string;
+                    /** @description The hook of the angle's library (`brief.angles[].hooks`) the clip opens with, as written there. Named without `angle`, it brings the one angle that has it. The business compares hooks in publications.by_angle */
+                    hook?: string;
                 };
             };
         };
@@ -14982,8 +20948,10 @@ export interface operations {
                      * @description A link that supports the submission, such as an analytics screenshot
                      */
                     evidenceUrl?: string;
-                    /** @description Which of the brief's `angles` the clip takes; must be one of them when the brief lists any */
+                    /** @description Which of the brief's `angles` the clip takes, by id or name; must be one of them when the brief lists any. Absent: the angle of the draft it was made from. An angle with a `cpmPercent` earns at that rate */
                     angle?: string;
+                    /** @description The hook of the angle's library (`brief.angles[].hooks`) the clip opens with, as written there. Named without `angle`, it brings the one angle that has it. Absent: the hook of the draft it was made from. The business compares hooks in publications.by_angle */
+                    hook?: string;
                     /**
                      * Format: uuid
                      * @description The approved draft this clip was made from. Required when the campaign approves every publication first, or the creator's first one (422 says so)
@@ -15033,8 +21001,15 @@ export interface operations {
                             angle: string | null;
                             adCode: string | null;
                             adCodeAt: string | null;
+                            adCodeExpiresAt: string | null;
+                            adCodeUsedAt: string | null;
+                            adCodeRemindedAt: string | null;
+                            hook: string | null;
+                            approvedViews: number | null;
+                            termsVersion: number | null;
                             /** @description Set when this is the same video as an earlier publication: it then waits for the brand's review and earns nothing meanwhile */
                             duplicateOfId: string | null;
+                            topPerformerAt: string | null;
                         };
                     };
                 };
@@ -15134,8 +21109,15 @@ export interface operations {
                             angle: string | null;
                             adCode: string | null;
                             adCodeAt: string | null;
+                            adCodeExpiresAt: string | null;
+                            adCodeUsedAt: string | null;
+                            adCodeRemindedAt: string | null;
+                            hook: string | null;
+                            approvedViews: number | null;
+                            termsVersion: number | null;
                             /** @description Set when this is the same video as an earlier publication: it then waits for the brand's review and earns nothing meanwhile */
                             duplicateOfId: string | null;
+                            topPerformerAt: string | null;
                         };
                     };
                 };
@@ -15161,6 +21143,8 @@ export interface operations {
                 "application/json": {
                     /** @description The code exactly as the platform shows it; null withdraws it */
                     code: string | null;
+                    /** @description When the platform stops honouring the code, if it has an end; must be in the future */
+                    expiresAt?: string | null;
                 };
             };
         };
@@ -15205,9 +21189,45 @@ export interface operations {
                             angle: string | null;
                             adCode: string | null;
                             adCodeAt: string | null;
+                            adCodeExpiresAt: string | null;
+                            adCodeUsedAt: string | null;
+                            adCodeRemindedAt: string | null;
+                            hook: string | null;
+                            approvedViews: number | null;
+                            termsVersion: number | null;
                             /** @description Set when this is the same video as an earlier publication: it then waits for the brand's review and earns nothing meanwhile */
                             duplicateOfId: string | null;
+                            topPerformerAt: string | null;
                         };
+                    };
+                };
+            };
+            429: components["responses"]["Error"];
+            default: components["responses"]["Error"];
+        };
+    };
+    "creator.campaigns.clips.funnel": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Success */
+            200: {
+                headers: {
+                    "RateLimit-Limit": components["headers"]["RateLimit-Limit"];
+                    "RateLimit-Remaining": components["headers"]["RateLimit-Remaining"];
+                    "RateLimit-Reset": components["headers"]["RateLimit-Reset"];
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        data: components["schemas"]["ClipFunnel"];
                     };
                 };
             };
@@ -16702,7 +22722,9 @@ export interface operations {
     };
     "public.campaigns.get": {
         parameters: {
-            query?: never;
+            query?: {
+                locale?: string;
+            };
             header?: never;
             path: {
                 id: string;

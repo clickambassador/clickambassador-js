@@ -95,11 +95,19 @@ export interface Resources {
     /**
      * Update a draft, paused or budget-exhausted campaign
      *
-     * Changes the fields sent and leaves the rest. Only a draft, paused or budget-exhausted campaign can be edited; a running one must be paused first (campaigns.pause). A connected program's credentials cannot be written here.
+     * Changes the fields sent and leaves the rest. Only a draft, paused or budget-exhausted campaign can be edited; a running one must be paused first (campaigns.pause). After publishing, `config` is fixed here: rates, caps and the other money terms of a clipping campaign change with campaigns.terms.update, on a running campaign too. The one exception is `{"config": {"onBudgetExhausted": "pause" | "end"}}` sent alone: it changes on any published campaign, running too, and `end` on a campaign whose budget is already used up completes it at once. Two more travel alone the same way: `{"config": {"funding": {"autoTopUp": {belowCents, amountCents, maxPerMonthCents?}}}}` (or `autoTopUp: null` to switch it off) changes the automatic top-up of a rolling-funded campaign in any published status, running too, and nothing else of `funding`; `{"config": {"controls": [...]}}` replaces the rules of a published ambassador campaign while it is paused or budget-exhausted (a clipping campaign's controls change with campaigns.terms.update). A connected program's credentials cannot be written here.
      *
      * `PATCH /api/v1/campaigns/{id}` · business token, scope campaigns:write
      */
     update: Method<"campaigns.update">;
+    /**
+     * Compare a campaign document with the live campaign, changing nothing
+     *
+     * Send the campaign as you want it (the fields of campaigns.update, and `listing` as campaigns.listing.update takes it); the answer lists every field that differs, with its value now (`from`), in the document (`to`) and the operation that would make the change (`via`): campaigns.update, campaigns.terms.update for the money terms of a published clipping campaign, campaigns.listing.update, campaigns.fund or campaigns.budget.lower for the budget of a published one. Only the fields sent are compared; an object sent (`config`, `eligibility`, `brief`, `listing`) stands for the whole object, so a field it leaves out reads as removed (`to: null`). Defaults, key order and date spelling make no difference. A connected referral program is not part of the document. Needs the permission to manage campaigns. Nothing is changed, with or without dry_run; a change the campaign's status would refuse is still listed, and its operation's own dry run says so.
+     *
+     * `POST /api/v1/campaigns/{id}/diff` · business token, scope campaigns:read
+     */
+    diff: Method<"campaigns.diff">;
     /**
      * Publish a draft campaign
      *
@@ -158,6 +166,34 @@ export interface Resources {
        */
       importPartners: Method<"campaigns.program.import_partners">;
     };
+    terms: {
+      /**
+       * Change the rates and caps of a published clipping campaign
+       *
+       * Changes money terms while the campaign runs (no pause needed): cpmCents, cpmCentsByPlatform, cpmCentsByCountry, countryRateBasis, tiers, minQualifyingViews, publicationBonusCents, creatorReferralBonusCents, milestones, maxPayoutPerPublicationCents, maxPayoutPerCreatorCents, viewWindowDays, keepUpDays, controls, boosts, pools, cpmBoost, payout. Send only the fields to change; null removes one. With no creator joined it applies at once (`kind: edit`). A change in creators' favour on every field (a higher rate or bonus, a higher or removed cap, a lower view minimum) is a `raise`: it applies at once, to clips already submitted too. Anything else is a `cut`: it waits `noticeDays` (7 when absent, 3 at least), the listing shows the coming change, creators who joined are notified (webhook campaign.terms_changed) and may leave, and it then applies only to clips submitted from that moment; clips submitted before keep the terms they had (`termsVersion` on a publication). A change still waiting is replaced by a new one. Use dry_run to see which kind a change would be and when it would apply.
+       *
+       * `POST /api/v1/campaigns/{id}/terms` · business token, scope campaigns:write
+       */
+      update: Method<"campaigns.terms.update">;
+      /**
+       * Every version of a campaign's money terms
+       *
+       * The terms' history, oldest first: what changed, when it took or takes effect, and whether it is in force (`appliedAt`). Empty when the terms never changed since publishing; the campaign's `termsVersion` names the version in force.
+       *
+       * `GET /api/v1/campaigns/{id}/terms` · business token, scope campaigns:read
+       */
+      list: Method<"campaigns.terms.list">;
+    };
+    referral: {
+      /**
+       * Merge a running clipping campaign and a referral program into one deal
+       *
+       * Links a published clipping campaign (`id`) to one of the organization's ambassador campaigns that is scheduled or active: sets the clipping campaign's `config.referralCampaignId` and enters every creator active in it into the referral program once. Creators already in the program keep their participation, referral link and earnings as they are; nothing is moved or closed, and both campaigns keep their budgets and ledgers. From then on the listing shows one headline, each clip has its own referral link, new joiners are entered in both, and `config.cpmBoost` can be set (campaigns.terms.update). Creators who come in this way are not held back by the program's `eligibility.maxActiveCreators` and do not use its seats. Repeating the call enters only who is missing; a campaign already linked to another program answers 409. A draft is linked with campaigns.update instead. dry_run=true answers how many creators would be entered.
+       *
+       * `POST /api/v1/campaigns/{id}/referral` · business token, scope campaigns:write
+       */
+      link: Method<"campaigns.referral.link">;
+    };
     /**
      * Resume a paused campaign
      *
@@ -175,13 +211,21 @@ export interface Resources {
      */
     complete: Method<"campaigns.complete">;
     /**
-     * Cancel a campaign
+     * Cancel a campaign, optionally refunding its unspent budget at once
      *
-     * Calls a campaign off before or while it runs. Creators are told, nothing more is earned, earnings already recorded stay owed, and the unspent budget can be returned with campaigns.refund. Cannot be undone.
+     * Calls a campaign off before or while it runs. Creators are told, nothing more is earned, and earnings already recorded stay owed. Cannot be undone. The unspent budget returns by itself once no earning is still waiting out its hold; with `refund: true` (needs the finance.manage permission) what is unspent now is sent back in the same call and the answer's `refund` says how much and by which route. Money reserved for earnings on hold is not part of it: what remains of it after the holds returns by itself. A card refund is sent at once; the bank usually shows it within 5 to 10 business days. dry_run=true answers what would be refunded.
      *
      * `POST /api/v1/campaigns/{id}/cancel` · business token, scope campaigns:write · destructive
      */
     cancel: Method<"campaigns.cancel">;
+    /**
+     * Copy a campaign into a new draft
+     *
+     * Creates a draft with the source campaign's type, description, brand, access mode, platforms, eligibility, config, brief, listing and its own assets, in any status of the source. The planned budget is the source's budget. Not copied: start and end dates, money paid in, participants, invitations, and a connected Referalli program (its credentials belong to one campaign: set it again with campaigns.program.connect). Nothing is visible to creators and no money moves until the draft is funded and published.
+     *
+     * `POST /api/v1/campaigns/{id}/clone` · business token, scope campaigns:write
+     */
+    clone: Method<"campaigns.clone">;
     /**
      * Archive a finished campaign
      *
@@ -232,11 +276,19 @@ export interface Resources {
       /**
        * A campaign's budget position
        *
-       * The budget, what creators have earned and been paid, what is reserved (earned, not yet paid), what is left, and how much money was actually paid in. For a draft `budgetCents` is only the plan: it can be published once `fundedCents` reaches it. `needsBudget` is false when the campaign's own referral program pays creators. Reads only.
+       * The budget, what creators have earned and been paid, what is reserved (earned, not yet paid), what is left, and how much money was actually paid in. For a draft `budgetCents` is only the plan: it can be published once `fundedCents` reaches it. `needsBudget` is false when the campaign's own referral program pays creators. `dailySpendCents` is what the campaign's ledger charged per day over the last 7 days (fees included), and `forecastExhaustedAt` when the remaining budget runs out at that pace: a projection, not a promise. Both are null with less than a day of earnings history or nothing spent in the window; the date is null too when the campaign is not active. Reads only.
        *
        * `GET /api/v1/campaigns/{id}/budget` · business token, scope finance:read
        */
       get: Method<"campaigns.budget.get">;
+      /**
+       * Take unspent money out of a running campaign's budget
+       *
+       * Lowers the budget of a published campaign (scheduled, active, paused or out of budget) by `amountCents` without pausing it, and sends that money back to the payments it came from, newest first. Only what is neither earned nor set aside for creators can go: asking for more answers 409 with the amount that is free. An invoiced campaign paid nothing in, so its budget only drops (`refundedCents` 0). Lowering the budget to what is already earned uses it up: the campaign then waits for funds, or ends when `config.onBudgetExhausted` is `end`. To raise the budget use campaigns.fund, which also works while the campaign runs. Each call moves money, so send an Idempotency-Key. Money returns to the business, so nothing counts against the daily spending cap. dry_run=true checks and answers what would move.
+       *
+       * `POST /api/v1/campaigns/{id}/budget/lower` · business token, scope finance:write + money:write · moves money
+       */
+      lower: Method<"campaigns.budget.lower">;
     };
     /**
      * Pay money into a campaign's budget
@@ -259,7 +311,7 @@ export interface Resources {
     /**
      * List a campaign's participants and applications
      *
-     * Everyone who joined, applied to or was invited into one campaign, with the creator's public identity. Filter by status (`applied` and `pending_approval` are the ones waiting for a decision). Reads only.
+     * Everyone who joined, applied to or was invited into one campaign, with the creator's public identity. Filter by status (`applied` and `pending_approval` are the ones waiting for a decision; `waitlisted` ones are accepted and waiting for a seat under eligibility.maxActiveCreators) and by `shortlisted`. Each row carries a `score`, 0 to 100, computed when read from records only (verified audience 20, verified views 25, approval rate 25, completed campaigns 15, a category the campaign asks for 15), with its parts; `sort=score` puts the strongest first. Reads only.
      *
      * `GET /api/v1/participations` · business token, scope participations:read
      */
@@ -267,7 +319,7 @@ export interface Resources {
     /**
      * Approve an application
      *
-     * Accepts a creator who applied: they become an active participant, are told, and can start publishing or referring. From then on what they earn is charged to the campaign budget.
+     * Accepts a creator who applied: they become an active participant, are told, and can start publishing or referring. From then on what they earn is charged to the campaign budget. `terms` sets this creator's own pay in the same step (the shape participations.terms.set takes); `rateCardId` does the same from a saved rate card (rate_cards.list). Only that creator sees their terms. When the campaign has eligibility.maxActiveCreators and every seat is taken, the creator becomes `waitlisted` instead and gets the next seat that frees; approving a `waitlisted` creator seats them when one is free.
      *
      * `POST /api/v1/participations/{id}/approve` · business token, scope participations:write
      */
@@ -275,7 +327,7 @@ export interface Resources {
     /**
      * Reject an application
      *
-     * Declines a creator's application; they are told, with the note when one is given. The creator cannot work on the campaign.
+     * Declines a creator's application (or takes them off the waitlist); they are told, with the note when one is given. The creator cannot work on the campaign. For a note you send often, keep it as a saved reply (replies.create, replies.list) and send its text here. `inviteToCampaignId` invites the creator to another of your campaigns in the same step.
      *
      * `POST /api/v1/participations/{id}/reject` · business token, scope participations:write
      */
@@ -304,6 +356,16 @@ export interface Resources {
      * `POST /api/v1/participations/{id}/complete` · business token, scope participations:write
      */
     complete: Method<"participations.complete">;
+    shortlist: {
+      /**
+       * Shortlist an application, or take it off the shortlist
+       *
+       * Marks an application that is still waiting (`applied`, `pending_approval` or `waitlisted`) for your own queue; filter participations.list with `shortlisted=true`. The creator never sees it and still reads as applied. Free.
+       *
+       * `PUT /api/v1/participations/{id}/shortlist` · business token, scope participations:write
+       */
+      set: Method<"participations.shortlist.set">;
+    };
     tags: {
       /**
        * Replace a participant's tags
@@ -335,6 +397,32 @@ export interface Resources {
       pay: Method<"participations.activity_bonus.pay">;
     };
   };
+  rateCards: {
+    /**
+     * The organization's saved rate cards
+     *
+     * Named pay terms (up to 30), like "VIP: $1.50 CPM", kept next to the saved replies. Approve an applicant on one with participations.approve and `rateCardId`: its terms become that creator's own pay, shown to that creator only. Reads only.
+     *
+     * `GET /api/v1/rate-cards` · business token, scope organization:read
+     */
+    list: Method<"rate_cards.list">;
+    /**
+     * Add or replace a saved rate card
+     *
+     * Stores named pay terms for the whole organization under the id you choose (replaces the card with that id). `terms` is checked as a creator's own pay for `campaignType`: clipping takes any of cpmCents, tiers, maxPayoutPerPublicationCents, maxPayoutPerCreatorCents, publicationBonusCents; ambassador takes `model`. Saving a card changes nobody's pay: creators already approved on it keep the terms they were given. At most 30. Returns every card.
+     *
+     * `PUT /api/v1/rate-cards/{rateCardId}` · business token, scope organization:write
+     */
+    save: Method<"rate_cards.save">;
+    /**
+     * Delete a saved rate card
+     *
+     * Removes the card for the whole organization. Creators approved on it keep their terms. Returns the cards that remain.
+     *
+     * `DELETE /api/v1/rate-cards/{rateCardId}` · business token, scope organization:write · destructive
+     */
+    delete: Method<"rate_cards.delete">;
+  };
   invitations: {
     /**
      * List a campaign's invitations
@@ -347,7 +435,7 @@ export interface Resources {
     /**
      * Invite creators, an email address, or create an open link
      *
-     * Also in bulk: a list of email addresses, one of the organization's creator lists, or the creators of another of its campaigns (`target.kind` emails, list, campaign). With `followUpDays` an unanswered invitation is sent again by itself. Invites up to 500 creators by id (each is notified), one email address (an email is sent), or makes an open link anyone can accept. Creators already invited or participating are skipped and listed in skippedCreatorIds. Free; nothing is owed until an invited creator earns.
+     * Also in bulk: a list of email addresses, one of the organization's creator lists, or the creators of another of its campaigns (`target.kind` emails, list, campaign). With `followUpDays` an unanswered invitation is sent again by itself; `steps` makes that a sequence with a message per step, and `variantB` splits the recipients evenly between two subjects or messages (counts: invitations.stats). Every step goes out as an in-app notification and an email: no platform lets us send a direct message to a social account, so there is no DM step. A sequence stops when the creator joins, declines or writes to you. Invites up to 500 creators by id (each is notified), one email address (an email is sent), or makes an open link anyone can accept. Creators already invited or participating are skipped and listed in skippedCreatorIds. Free; nothing is owed until an invited creator earns.
      *
      * `POST /api/v1/invitations` · business token, scope invitations:write
      */
@@ -368,6 +456,14 @@ export interface Resources {
      * `POST /api/v1/invitations/{id}/resend` · business token, scope invitations:write
      */
     resend: Method<"invitations.resend">;
+    /**
+     * Counts per send, per variant and per step of a campaign's invitations
+     *
+     * For each send (one invitations.create call to creators or email addresses), newest first: how many invitations each step went out for, and how many were opened and accepted at that step, per variant. Step 0 is the invitation, step n its n-th follow-up. `opened` counts invitations whose page was opened, at the step current when it first was; we do not see whether an email was opened, and a creator can join from the app without opening the page. Reads only.
+     *
+     * `GET /api/v1/invitations/stats` · business token, scope invitations:read
+     */
+    stats: Method<"invitations.stats">;
   };
   drafts: {
     /**
@@ -429,6 +525,34 @@ export interface Resources {
      */
     list: PagedMethod<"publications.list">;
     /**
+     * A campaign's verified clips totalled by angle
+     *
+     * For comparing the brief's angles: per angle (`brief.angles[].id`) the number of verified clips, their views and what they earned, most viewed first, and within each angle the same per hook (`hooks`) for the clips whose creator said which hook they used. Clips that named no angle are the row whose `angle` is null. The clips themselves: publications.list with `angle`. Reads only.
+     *
+     * `GET /api/v1/publications/by-angle` · business token, scope publications:read
+     */
+    byAngle: Method<"publications.by_angle">;
+    adCodes: {
+      /**
+       * The status board of ad codes
+       *
+       * Every verified clip in the organization's campaigns that run clips as paid ads (`config.rights.paidAds`), with where its ad code (a TikTok Spark Ads code, a Meta partnership ad code) stands, and the count per status. The creator is asked for the code when the clip is verified and reminded once, three days later, if none arrived. What needs doing comes first: missing, expired, expiring, received, used. `campaignId` narrows to one campaign. Reads only.
+       *
+       * `GET /api/v1/publications/ad-codes` · business token, scope publications:read
+       */
+      list: Method<"publications.ad_codes.list">;
+    };
+    adCode: {
+      /**
+       * Mark a clip's ad code as used, or take the mark back
+       *
+       * Records that the organization has put the clip's ad code into an ad, so the board (publications.ad_codes.list) stops listing it as waiting; `used: false` takes the mark back. Refused (409) while the creator has given no code. A new code from the creator clears the mark. Needs a member who reviews content. Moves no money.
+       *
+       * `PUT /api/v1/publications/{id}/ad-code/used` · business token, scope publications:write
+       */
+      markUsed: Method<"publications.ad_code.mark_used">;
+    };
+    /**
      * Approve, reject, flag or send back a publication
      *
      * Decides on a submitted clip. `approve` verifies it, so its views earn from the campaign budget; `reject` ends it; `request_changes` sends it back to the creator; `flag` raises it for a fraud check. Every decision except `approve` needs a note the creator can read. What an approval credits at once counts against the token's daily cap; passing it undoes the call.
@@ -444,6 +568,16 @@ export interface Resources {
      * `GET /api/v1/publications/{id}` · business token, scope publications:read
      */
     get: Method<"publications.get">;
+    views: {
+      /**
+       * Approve a clip's views so they earn
+       *
+       * For a campaign whose `config.controls` hold a creator's views for review (`views: review`): lets the clip's views up to `views` earn (all it has now when absent) and settles it. `approvedViews` on the publication is what was approved; views beyond it wait for the next approval. On a clip whose views are not held this changes nothing.
+       *
+       * `POST /api/v1/publications/{id}/views/approve` · business token, scope publications:write + money:write · moves money
+       */
+      approve: Method<"publications.views.approve">;
+    };
     metrics: {
       /**
        * Record a publication's view count by hand
@@ -541,6 +675,26 @@ export interface Resources {
   };
   analytics: {
     campaign: {
+      funnel: {
+        /**
+         * Funnel per creator, angle and platform, with CAC and ROAS
+         *
+         * The clip funnel of analytics.campaign.clips.get added up: `totals`, and one row per creator, per angle and per platform, each most viewed first, from views to clicks, sign-ups, paying customers and revenue, with `cacCents` (cost per paying customer) and `roas` (revenue per unit spent) where both sides are known and null otherwise. Customers reach a clip through Click Ambassador's own attribution (a program on another platform, reported with the click id) or, for a Referalli program, through the clip id its link carries as the sub-ID, read back from Referalli within the hour; `customersByClip` says whether they are known yet. For a clipping campaign with a linked referral program. Reads only.
+         *
+         * `GET /api/v1/analytics/campaigns/{id}/funnel` · business token, scope analytics:read
+         */
+        get: Method<"analytics.campaign.funnel.get">;
+      };
+      clips: {
+        /**
+         * Funnel per clip
+         *
+         * For a clipping campaign with a linked referral program (`config.referralCampaignId`): every clip, most viewed first, from views to clicks on its own referral link to sign-ups, paying customers and revenue, with its creator and angle, so cost per paying customer can be compared per clip, angle and creator. Numbers that are not known are null; see `customersByClip`. Reads only.
+         *
+         * `GET /api/v1/analytics/campaigns/{id}/clips` · business token, scope analytics:read
+         */
+        get: Method<"analytics.campaign.clips.get">;
+      };
       /**
        * Campaign analytics
        *
@@ -559,6 +713,92 @@ export interface Resources {
        * `GET /api/v1/analytics/organization` · business token, scope analytics:read
        */
       get: Method<"analytics.organization.get">;
+    };
+  };
+  reports: {
+    campaigns: {
+      /**
+       * The campaign report: spend, views, clips, creators and referral totals per campaign
+       *
+       * One row per published campaign over a date range (default: the last seven full days, UTC): what was charged to its budget, views gained on verified clips, how many clips and creators, referral clicks, conversions, attributed revenue and commission. This is the table the weekly report mails (reports.schedule.set). Send `Accept: text/csv` for it as a CSV file. Reads only.
+       *
+       * `GET /api/v1/reports/campaigns` · business token, scope analytics:read
+       */
+      get: Method<"reports.campaigns.get">;
+    };
+    settings: {
+      /**
+       * What the organization has scheduled: weekly report, daily digest, data push
+       *
+       * The weekly report's day and recipients, the daily Slack or Discord digest (which service, the hour, when it last went out and why it last failed) and the bucket the weekly data push goes to. Secrets (the webhook address, the bucket's secret key) are never returned. Needs a member who manages the organization. Reads only.
+       *
+       * `GET /api/v1/reports/settings` · business token, scope organization:read
+       */
+      get: Method<"reports.settings.get">;
+    };
+    schedule: {
+      /**
+       * Schedule the weekly report by email, or switch it off
+       *
+       * Every week on `weekday` (UTC) the recipients are mailed the organization's campaign report for the seven days before, with a link to the same table as a CSV file (reports.campaigns.get returns it on demand). Recipients are members of the organization; left out, the report goes to the token's holder. The first report goes out the next time the weekday comes round; each week is sent once. `enabled: false` switches it off. Needs a member who manages the organization. Free.
+       *
+       * `PUT /api/v1/reports/schedule` · business token, scope organization:write
+       */
+      set: Method<"reports.schedule.set">;
+    };
+    digest: {
+      /**
+       * Send a daily digest to Slack or Discord, or switch it off
+       *
+       * Once a day, from `hourUtc` on, the last 24 hours are posted to the incoming webhook: new applications, drafts waiting for review, spend and the clip that gained the most views. A day in which nothing happened posts nothing; a post that fails is not repeated that day and is shown as `lastError` in reports.settings.get. `url` must be a Slack incoming webhook (https://hooks.slack.com/services/...) or a Discord webhook (https://discord.com/api/webhooks/...): no other address is accepted. It is stored encrypted and never returned. `url: null` switches the digest off. Try the address with reports.digest.test. Needs a member who manages the organization. Free.
+       *
+       * `PUT /api/v1/reports/digest` · business token, scope organization:write
+       */
+      set: Method<"reports.digest.set">;
+      /**
+       * Post a test line to the digest's webhook
+       *
+       * Posts one line to the saved Slack or Discord webhook now, or to `url` to try an address before saving it (same rule: Slack's or Discord's webhook host only), and answers whether it was accepted (`ok`) or what came back (`error`). It counts as no digest and saves nothing. Answers `conflict` when no webhook is saved and none is sent. It really posts, so there is no dry run.
+       *
+       * `POST /api/v1/reports/digest/test` · business token, scope organization:write
+       */
+      test: Method<"reports.digest.test">;
+    };
+  };
+  exports: {
+    /**
+     * Export one dataset of the organization as CSV
+     *
+     * Every row the organization has of one kind: `publications` (each clip with views and what it earned), `participations`, `conversions`, or `earnings` (the ledger: gross, fee and net per earning; needs the scope finance:read and the finance.manage permission). Ids are stable, money is integer cents, times are ISO 8601 UTC. Send `Accept: text/csv` for the file itself; otherwise the same text arrives as `csv`. For a download address instead, or a push to your own bucket, see exports.create. Reads only.
+     *
+     * `GET /api/v1/exports/{dataset}` · business token, scope analytics:read
+     */
+    get: Method<"exports.get">;
+    /**
+     * Export datasets as download links, or push them to the organization's bucket now
+     *
+     * Needs a member who manages the organization. `destination: "link"` (default) writes each chosen dataset to Click Ambassador's file storage and answers one download address per file, good for 15 minutes (`unsupported` on a server without file storage: use exports.get). `destination: "bucket"` writes all four datasets to the bucket saved with exports.bucket.set, as `<prefix>/<Monday of this week>/<dataset>.csv`, replacing an earlier push of the week: the same push that runs by itself every week; it answers `conflict` without a saved bucket. `earnings` needs the scope finance:read and the finance.manage permission. Files are written for real, so there is no dry run. Direct delivery to BigQuery is not offered: load the CSV files from your bucket.
+     *
+     * `POST /api/v1/exports` · business token, scope analytics:read
+     */
+    create: Method<"exports.create">;
+    bucket: {
+      /**
+       * Save the organization's own bucket for the weekly data push
+       *
+       * Every week (from Monday, UTC) the four datasets of exports.get are written to this S3-compatible bucket (Amazon S3, Cloudflare R2, MinIO and the like), as `<prefix>/<Monday>/<dataset>.csv`. The endpoint is a public https address; the key needs permission to put objects under the prefix and nothing else. The secret key is stored encrypted and never returned; leave it out to keep the saved one. Saving does not contact the bucket: exports.create with `destination: "bucket"` pushes now and proves the settings. A push that fails is told to the organization's managers and shown as `lastError`. Needs a member who manages the organization. Free.
+       *
+       * `PUT /api/v1/exports/bucket` · business token, scope organization:write
+       */
+      set: Method<"exports.bucket.set">;
+      /**
+       * Forget the organization's bucket and stop the weekly push
+       *
+       * Deletes the saved bucket settings and its secret key. Nothing more is pushed; files already in the bucket are not touched.
+       *
+       * `DELETE /api/v1/exports/bucket` · business token, scope organization:write · destructive
+       */
+      remove: Method<"exports.bucket.remove">;
     };
   };
   creators: {
@@ -582,7 +822,7 @@ export interface Resources {
       /**
        * Edit the organization's private notes about a creator
        *
-       * Sets notes, tags, where the creator was found and the pay they prefer. Only the fields sent change; the first call starts the organization's record of the creator as a prospect. The creator never sees any of it. Free.
+       * Sets notes, tags, where the creator was found, the pay they prefer, the member who owns the relationship and the values of your custom fields (creator_fields.set defines them). Only the fields sent change; the first call starts the organization's record of the creator as a prospect. The creator never sees any of it. Free.
        *
        * `PATCH /api/v1/creators/{creatorId}` · business token, scope creators:write
        */
@@ -616,6 +856,30 @@ export interface Resources {
        */
       list: Method<"creators.saved.list">;
     };
+    /**
+     * Creators like @x
+     *
+     * Ranks the directory by likeness to one creator, named by `creatorId` or by `handle` (their username here or a social handle). `similarity` is 0 to 100, the points earned as a percent of the points possible, from what Click Ambassador holds: shared categories (30), shared platforms (15), the same follower band by their largest known count (20), the same level (10), and, only when both creators' audience figures were read from the platform's own analytics, the overlap of their audience countries (15), the same largest age group (5) and the share of women (5). A part that cannot be compared has max 0. It does not look at the content of their videos or at engagement: we hold neither. Creators with nothing in common are left out. Reads only.
+     *
+     * `GET /api/v1/similar-creators` · business token, scope creators:read
+     */
+    similar: Method<"creators.similar">;
+    /**
+     * Export the organization's creator records as CSV
+     *
+     * Every creator the organization tracks, one row each: username, displayName, platform and handle of their largest account, pipelineStatus, tags (separated by semicolons), notes, source, preferredCompensation, owner (the member's email) and one column per custom field. The `email` column is for importing and is always empty: a creator's address is not given out. Send `Accept: text/csv` for the file itself; otherwise the text comes in `data.csv`. Reads only.
+     *
+     * `GET /api/v1/creators-export` · business token, scope creators:read
+     */
+    export: Method<"creators.export">;
+    /**
+     * Update the organization's creator records from CSV
+     *
+     * Takes CSV text with a header row: the columns of creators.export, any subset in any order. Each row is matched to a creator already on Click Ambassador by `platform` and `handle`, else by `username`, else by `email`; a row that matches nobody is listed in `unmatched` and nothing is created for it (no accounts, no invitations: use invitations.create with emails or handles for people who are not here yet). Empty cells change nothing; `tags` replace the creator's tags; `owner` is a member's email. Up to 2,000 rows and 900 KB per call. Private to the organization. Free.
+     *
+     * `POST /api/v1/creators-import` · business token, scope creators:write
+     */
+    import: Method<"creators.import">;
   };
   pipeline: {
     /**
@@ -720,6 +984,58 @@ export interface Resources {
      * `DELETE /api/v1/saved-searches/{id}` · business token, scope creators:write · destructive
      */
     delete: Method<"saved_searches.delete">;
+  };
+  creatorFields: {
+    /**
+     * The organization's custom fields on creators
+     *
+     * The fields your organization added to its own records about creators (up to 20), each text, number or date. Their values are on creators.get under `customFields`, by field id. Reads only.
+     *
+     * `GET /api/v1/creator-fields` · business token, scope creators:read
+     */
+    list: Method<"creator_fields.list">;
+    /**
+     * Replace the organization's custom fields on creators
+     *
+     * Sets the whole list of field definitions. Send a field with its `id` to keep it (and its values) under a new label; leave `id` out to add one. A field left out is removed and its values are no longer shown. Labels must differ: they are the column names of the CSV export and import. Private to the organization; creators never see these. Free.
+     *
+     * `PUT /api/v1/creator-fields` · business token, scope creators:write · destructive
+     */
+    set: Method<"creator_fields.set">;
+  };
+  creatorTasks: {
+    /**
+     * The organization's tasks about creators
+     *
+     * To-dos your team keeps on creators, soonest due first and undated last, each with the creator's name. Filter to one creator or to the ones still open. Reads only.
+     *
+     * `GET /api/v1/creator-tasks` · business token, scope creators:read
+     */
+    list: Method<"creator_tasks.list">;
+    /**
+     * Add a task about a creator
+     *
+     * Records something a member has to do about a creator, with an optional due time. When it falls due and is not done, the assignee (the token holder when nobody is assigned) gets one notification and email. Starts the organization's record of the creator as a prospect when there is none. Private to the organization. Free.
+     *
+     * `POST /api/v1/creator-tasks` · business token, scope creators:write
+     */
+    create: Method<"creator_tasks.create">;
+    /**
+     * Edit a task, or mark it done
+     *
+     * Changes the title, due time or assignee, or sets `done`. Only the fields sent change. A new due time is reminded about again; a done task never is.
+     *
+     * `PATCH /api/v1/creator-tasks/{id}` · business token, scope creators:write
+     */
+    update: Method<"creator_tasks.update">;
+    /**
+     * Delete a task
+     *
+     * Removes one of the organization's tasks about a creator for good, done or not; no reminder is sent for it afterwards. To keep it as history, mark it done with creator_tasks.update instead.
+     *
+     * `DELETE /api/v1/creator-tasks/{id}` · business token, scope creators:write · destructive
+     */
+    delete: Method<"creator_tasks.delete">;
   };
   rules: {
     /**
@@ -875,7 +1191,7 @@ export interface Resources {
     /**
      * The content library and campaign assets
      *
-     * Files and copy the organization gives creators to work with (videos, images, logos, captions), newest first. Without a filter: everything. `campaignId`: one campaign's assets. `library=true`: only assets not tied to a campaign. Reads only.
+     * Files and copy the organization gives creators to work with (videos, images, logos, captions), newest first. Without a filter: everything. `campaignId`: one campaign's assets. `library=true`: only assets not tied to a campaign. An asset with `angleId` or `platform` belongs to the kit of that angle or platform of its campaign. Reads only.
      *
      * `GET /api/v1/assets` · business token, scope content:read
      */
@@ -1155,7 +1471,7 @@ export interface Resources {
     /**
      * The token's organization
      *
-     * The organization's profile and public company page (tagline, cover, accent colour, links, featured campaign), its platform fee in basis points when it has its own, whether it is verified or suspended, the token holder's role and its public rating. Reads only.
+     * The organization's profile and public company page (tagline, cover, accent colour, links, featured campaigns, and `page`: its sections, media, theme, sharing and brand guidelines), its `verification` (status, method and when), its platform fee in basis points when it has its own, whether it is verified or suspended, the token holder's role and its public rating. Reads only.
      *
      * `GET /api/v1/organization` · business token, scope organization:read
      */
@@ -1172,11 +1488,45 @@ export interface Resources {
       /**
        * Edit the public company page
        *
-       * Changes what creators see on the organization's public page: tagline, description, industry, website, logo and cover (as addresses), accent colour (#rrggbb), up to 8 links and the featured campaign (one of this organization's). Only the fields sent change; send null to clear one. Public at once.
+       * Changes what creators see on the organization's public page, which is at /companies/<slug> and at the short /<slug>; `slug` changes that address. The header: tagline, description, industry, website, logo and cover (as addresses), accent colour (#rrggbb), up to 8 links. The page itself: `sections` (their order, and which are hidden), `about`, `values` (3 to 6 cards), `faq`, `gallery` (images and videos), `press`, `contact`, `guidelines` (do's, don'ts, approved and banned claims), `featuredCampaignIds` (pinned, in order; `featuredCampaignId` is the single form of the same thing), `stats` (which figures computed by Click Ambassador the page shows), `videoUrl`, `secondaryColor`, `logoDarkUrl`, `coverFocus`, `coverMobileUrl` (a crop for phones), `theme` (button corners and heading style, from fixed lists) and `seo` (title, description and image of a shared link; `noindex`). An address is one you host or the `url` assets.upload_url returned. Only the fields sent change, each as a whole; send null to clear one. Public at once.
        *
        * `PATCH /api/v1/organization/page` · business token, scope organization:write
        */
       update: Method<"organization.page.update">;
+      /**
+       * Recruiting links: visits and applications per source
+       *
+       * A link to the company page or to a campaign listing with `?ref=<source>` (letters, digits, - and _, like `?ref=tiktok-bio`) is counted under that source, and a creator who arrives by it and applies or joins keeps it on the application. Per source: `visits` (openings of the company page and of listings, one per visitor, page and day; bots are left out), `uniqueVisitors` (different visitors among them, told apart per day by a hash of address and browser that is not kept beyond it), `applicationsStarted` (join forms opened) and `applications` (creators who applied or joined). The row with `source` null counts openings without a ref. Most visited first. Reads only.
+       *
+       * `GET /api/v1/organization/page/sources` · business token, scope analytics:read
+       */
+      sources: Method<"organization.page.sources">;
+      /**
+       * Company page and listings in figures
+       *
+       * Over the company page and the organization's campaign listings together: `views` and `uniqueVisitors` (counted as in organization.page.sources), `applicationsStarted` (join forms opened by signed-in creators) and `applicationsFinished` (creators who applied or joined, by any way in), `sections` (for each part of the company page, in how many visits it scrolled into view) and `sources` (the rows of organization.page.sources). Counted from the day visitors were first told apart; earlier openings are in `views` only. Reads only.
+       *
+       * `GET /api/v1/organization/page/analytics` · business token, scope analytics:read
+       */
+      analytics: Method<"organization.page.analytics">;
+    };
+    verification: {
+      /**
+       * Start verifying the organization by its website's domain
+       *
+       * Returns a DNS TXT record to create on the domain of the organization's website (set `website` first). Once it is there, call organization.verification.check. Calling this again for the same domain returns the same record; changing the website afterwards ends the check and a verification made this way. The only method here is DNS. Needs a member who manages the organization. Free.
+       *
+       * `POST /api/v1/organization/verification` · business token, scope organization:write
+       */
+      start: Method<"organization.verification.start">;
+      /**
+       * Look for the verification record and verify the organization
+       *
+       * Looks up the TXT record organization.verification.start issued. Found: the organization is `verified` and its page and campaign cards carry the Verified badge. Not found yet: still `pending` (a new DNS record can take up to an hour to be seen); call again later. `unverified` when no check was started.
+       *
+       * `POST /api/v1/organization/verification/check` · business token, scope organization:write
+       */
+      check: Method<"organization.verification.check">;
     };
     campaignDefaults: {
       /**
@@ -1295,11 +1645,21 @@ export interface Resources {
     /**
      * Edit the creator's profile
      *
-     * Changes only the fields sent; the public page (when listed) shows them at once. Images are given as https URLs: files cannot be uploaded through the API. `listedPublicly: false` removes the creator from the public directory. A taken or reserved username answers 409 or 422.
+     * Changes only the fields sent; the public page (when listed) shows them at once. Images are given as https URLs: files cannot be uploaded through the API. `listedPublicly: false` removes the creator from the public directory. `showcaseClips: true` lets the companies the creator worked with show their verified clips on public pages (with an earnings band, never the amount); false takes them down at once. A taken or reserved username answers 409 or 422.
      *
      * `PATCH /api/v1/creator/profile` · creator token, scope profile:write
      */
     update: Method<"profile.update">;
+    referrals: {
+      /**
+       * The creator's invite link for other creators, and what it earned
+       *
+       * `url` is the creator's own link to share with creators who are not on Click Ambassador yet; whoever signs up through it within 30 days counts as invited by them. A clipping campaign whose terms carry `creatorReferralBonusCents` pays that bonus to the inviter, from its budget and once per invited creator, when the invited creator gets a first clip verified there; it is held like any earning, and not paid when both accounts are one person. `invited` counts sign-ups; `bonuses` what was earned per currency, reversed ones left out. Reads only.
+       *
+       * `GET /api/v1/creator/profile/referrals` · creator token, scope profile:read
+       */
+      get: Method<"profile.referrals.get">;
+    };
     trust: {
       /**
        * The creator's trust indicators
@@ -1371,6 +1731,24 @@ export interface Resources {
        * `POST /api/v1/creator/social-accounts/{id}/verification/check` · creator token, scope profile:write
        */
       check: Method<"social_accounts.verification.check">;
+    };
+    messageCode: {
+      /**
+       * Send a code to the account as a direct message
+       *
+       * Sends a code to the account as a direct message from Click Ambassador's own account on that platform (Instagram today); the creator reads it there and gives it to social_accounts.message_code.confirm. It arrives within a few minutes and may land in message requests. The code is never returned here. A new one can be sent every two minutes (429 before that), and it lasts 30 minutes. Platforms where no message can be sent answer 422 `unsupported`: use the bio code or sign-in.
+       *
+       * `POST /api/v1/creator/social-accounts/{id}/message-code` · creator token, scope profile:write
+       */
+      send: Method<"social_accounts.message_code.send">;
+      /**
+       * Confirm the code received by direct message
+       *
+       * `verified: true` proves the account is the creator's (`ownershipProof: dm_code`); the follower count stays self-reported. `false` means the code is wrong; five wrong tries void it and a new one must be sent.
+       *
+       * `POST /api/v1/creator/social-accounts/{id}/message-code/confirm` · creator token, scope profile:write
+       */
+      confirm: Method<"social_accounts.message_code.confirm">;
     };
     connect: {
       /**
@@ -1539,7 +1917,7 @@ export interface Resources {
         /**
          * A campaign's source material
          *
-         * The files and links the business provides for a campaign (footage, logos, guidelines). Accepted participants get everything; anyone else who may view the campaign gets only the assets open to them. `canDownload` is false for view-only assets. Reads only.
+         * The files and links the business provides for a campaign (footage, logos, guidelines). Accepted participants get everything; anyone else who may view the campaign gets only the assets open to them. `canDownload` is false for view-only assets. An asset may be made for one of the brief's angles (`angleId`) or one platform (`platform`); `angle` and `platform` narrow the list to that kit, which always includes the assets made for every angle and platform. Reads only.
          *
          * `GET /api/v1/creator/campaigns/{id}/assets` · creator token, scope applications:read
          */
@@ -1553,6 +1931,16 @@ export interface Resources {
        * `POST /api/v1/creator/campaigns/{id}/join` · creator token, scope applications:write
        */
       join: Method<"creator.campaigns.join">;
+      clips: {
+        /**
+         * The creator's clips with their referral links
+         *
+         * For a clipping campaign that also enters its creators in a referral program: each of the creator's clips with its own referral link (put it in the caption or bio of that clip), its views, the clicks on the link and, where known, the sign-ups, paying customers and commission it brought. Numbers that are not known are null. Reads only.
+         *
+         * `GET /api/v1/creator/campaigns/{id}/clips/funnel` · creator token, scope content:read
+         */
+        funnel: Method<"creator.campaigns.clips.funnel">;
+      };
     };
     participations: {
       /**
@@ -1663,7 +2051,7 @@ export interface Resources {
         /**
          * Give the brand the ad code of a clip, or withdraw it
          *
-         * In a campaign whose rights include paid ads (`rights.paidAds` on the publication), the brand needs the creator's authorization to run each clip as an ad: on TikTok the Spark Ads code (the clip's Ad settings, Generate code), on Instagram and Facebook the partnership ad code. Send it as `code`; send null to withdraw it. The brand reads it on the publication. Refused (422) where the campaign does not run ads. Moves no money.
+         * In a campaign whose rights include paid ads (`rights.paidAds` on the publication), the brand needs the creator's authorization to run each clip as an ad: on TikTok the Spark Ads code (the clip's Ad settings, Generate code), on Instagram and Facebook the partnership ad code. Send it as `code`, with `expiresAt` when the platform gave the code an end date (a TikTok Spark code is generated for 7, 30, 60 or 365 days), so the brand is warned before it lapses; send null to withdraw it. The creator is asked for it when the clip is verified and reminded once if none arrives. The brand reads it on the publication. Refused (422) where the campaign does not run ads. Moves no money.
          *
          * `PUT /api/v1/creator/publications/{id}/ad-code` · creator token, scope content:write
          */
@@ -2058,7 +2446,7 @@ export interface Resources {
       /**
        * One company page
        *
-       * A company's public page: description, brands, visible reviews by creators and its open campaigns (`page` pages those). A suspended company or one without an open campaign reads as not found. Needs no credentials.
+       * A company's public page: description, its sections (about, value cards, results, top creators, gallery, questions, press, brand guidelines, contact), featured campaigns, `trust` figures computed from records, brands, visible reviews by creators and its open campaigns (`page` pages those). A suspended company or one without an open campaign reads as not found. Needs no credentials.
        *
        * `GET /api/v1/public/companies/{slug}` · no credentials
        */
