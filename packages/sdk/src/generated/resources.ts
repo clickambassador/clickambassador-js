@@ -311,7 +311,7 @@ export interface Resources {
     /**
      * List a campaign's participants and applications
      *
-     * Everyone who joined, applied to or was invited into one campaign, with the creator's public identity. Filter by status (`applied` and `pending_approval` are the ones waiting for a decision; `waitlisted` ones are accepted and waiting for a seat under eligibility.maxActiveCreators) and by `shortlisted`. Each row carries a `score`, 0 to 100, computed when read from records only (verified audience 20, verified views 25, approval rate 25, completed campaigns 15, a category the campaign asks for 15), with its parts; `sort=score` puts the strongest first. Reads only.
+     * Everyone who joined, applied to or was invited into one campaign, with the creator's public identity. Filter by status (`applied` and `pending_approval` are the ones waiting for a decision; `waitlisted` ones are accepted and waiting for a seat under eligibility.maxActiveCreators) and by `shortlisted`. Each row carries a `score`, 0 to 100, computed when read from records only (verified audience 20, which no creator can newly earn: platform analytics are no longer read; verified views 25, approval rate 25, completed campaigns 15, a category the campaign asks for 15), with its parts; `sort=score` puts the strongest first. Reads only.
      *
      * `GET /api/v1/participations` · business token, scope participations:read
      */
@@ -1711,7 +1711,7 @@ export interface Resources {
     /**
      * The creator's social accounts and their verification state
      *
-     * Each account with whether ownership is proven and how, whether the follower count is the platform's own, and the pending bio code if verification was started. Also the status read after social_accounts.connect.start: `oauthConnected` turns true once the creator finished signing in. Reads only.
+     * Each account with whether ownership is proven and how, whether the follower count is the platform's own, and the pending bio code if verification was started. Reads only.
      *
      * `GET /api/v1/creator/social-accounts` · creator token, scope profile:read
      */
@@ -1719,7 +1719,7 @@ export interface Resources {
     /**
      * Add a social account
      *
-     * Adds an account from a handle or profile link. Ownership starts unproven and a follower count given here is self-reported; prove ownership with social_accounts.verification.start (bio code) or social_accounts.connect.start (platform sign-in). An account another creator has verified answers 409.
+     * Adds an account from a handle or profile link. Ownership starts unproven and a follower count given here is self-reported; prove ownership with social_accounts.verification.start (a code in the bio). An account another creator has verified answers 409.
      *
      * `POST /api/v1/creator/social-accounts` · creator token, scope profile:write
      */
@@ -1727,7 +1727,7 @@ export interface Resources {
     /**
      * Remove a social account
      *
-     * Deletes one of the creator's social accounts with its verification and stored platform sign-in. Publications already submitted from it stay. Adding it again starts unverified.
+     * Deletes one of the creator's social accounts with its verification. Publications already submitted from it stay. Adding it again starts unverified.
      *
      * `DELETE /api/v1/creator/social-accounts/{id}` · creator token, scope profile:write · destructive
      */
@@ -1749,34 +1749,6 @@ export interface Resources {
        * `POST /api/v1/creator/social-accounts/{id}/verification/check` · creator token, scope profile:write
        */
       check: Method<"social_accounts.verification.check">;
-    };
-    messageCode: {
-      /**
-       * Send a code to the account as a direct message
-       *
-       * Sends a code to the account as a direct message from Click Ambassador's own account on that platform (Instagram today); the creator reads it there and gives it to social_accounts.message_code.confirm. It arrives within a few minutes and may land in message requests. The code is never returned here. A new one can be sent every two minutes (429 before that), and it lasts 30 minutes. Platforms where no message can be sent answer 422 `unsupported`: use the bio code or sign-in.
-       *
-       * `POST /api/v1/creator/social-accounts/{id}/message-code` · creator token, scope profile:write
-       */
-      send: Method<"social_accounts.message_code.send">;
-      /**
-       * Confirm the code received by direct message
-       *
-       * `verified: true` proves the account is the creator's (`ownershipProof: dm_code`); the follower count stays self-reported. `false` means the code is wrong; five wrong tries void it and a new one must be sent.
-       *
-       * `POST /api/v1/creator/social-accounts/{id}/message-code/confirm` · creator token, scope profile:write
-       */
-      confirm: Method<"social_accounts.message_code.confirm">;
-    };
-    connect: {
-      /**
-       * Start connecting an account by signing in with the platform
-       *
-       * Returns the URL where the creator signs in with TikTok, Instagram, YouTube, Facebook or X. A person must open it in a browser where they are signed in to Click Ambassador as this creator; an agent cannot finish this step. It expires after a few minutes. Afterwards social_accounts.list shows the account with `oauthConnected: true`. Changes nothing until the person completes it; answers 501 for a platform that is not configured.
-       *
-       * `POST /api/v1/creator/social-accounts/connect` · creator token, scope profile:write
-       */
-      start: Method<"social_accounts.connect.start">;
     };
   };
   savedAnswers: {
